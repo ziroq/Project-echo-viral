@@ -95,7 +95,7 @@ def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dic
                     "kind": "home", "url": final_url,
                     "http_status": response.status if response else None,
                     "title": (page.title() or "")[:250],
-                    "visible_text": re.sub(r"\\s+", " ", page.locator("body").inner_text(timeout=10000))[:5000],
+                    "visible_text": " ".join(page.locator("body").inner_text(timeout=10000).split())[:5000],
                     "screenshot": str((domain_dir / "home.png").relative_to(job)),
                 })
                 for pidx, link in enumerate(product_links[:1], 1):
@@ -109,7 +109,7 @@ def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dic
                             continue
                         shot = domain_dir / f"product_{pidx}.png"
                         page.screenshot(path=str(shot), full_page=False)
-                        body = re.sub(r"\\s+", " ", page.locator("body").inner_text(timeout=10000))[:6000]
+                        body = " ".join(page.locator("body").inner_text(timeout=10000).split())[:6000]
                         record["pages"].append({
                             "kind": "product", "url": page.url,
                             "http_status": response.status if response else None,
@@ -177,7 +177,7 @@ def build_script(title: str, captures: list[dict]) -> tuple[str, list[dict]]:
         })
         for product in pages[1:]:
             text = product.get("visible_text", "")
-            price_match = re.search(r"(?:[$£€]|USD\\s?)\\s?\\d[\\d,.]*", text)
+            price_match = re.search(r"[$£€] ?[0-9][0-9,.]*", text)
             observed = f"Product page title: {product.get('title') or 'untitled'}."
             if price_match:
                 observed += f" Visible price text: {price_match.group(0)}."
