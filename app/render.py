@@ -82,6 +82,8 @@ def render_vertical_video(
         if pause > 0:
             filters.append(f"tpad=stop_mode=clone:stop_duration={pause:.3f}")
         filters.append("scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black,fps=30,setsar=1,format=yuv420p")
+        if duration >= 1.0:
+            filters.append("fade=t=in:st=0:d=0.16,fade=t=out:st=" + f"{max(0.0, duration-0.16):.3f}" + ":d=0.16")
         _run([
             ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
             "-ss", f"{source_start:.3f}", "-i", str(source),
