@@ -7,9 +7,11 @@ Reference-video intelligence → original e-commerce video production.
 - Reference-video intake by direct upload or public Google Drive sharing link.
 - FFprobe metadata and FFmpeg scene-change candidate detection.
 - Timestamped frame sampling and audio extraction.
-- Optional local speech-to-text with segment and word timestamps.\n- Optional full-video multimodal analysis (scene-by-scene actions, camera framing, on-screen text, dialogue summaries, sound design, pacing and escalation) using Gemini.
+- Optional local speech-to-text with segment and word timestamps.
+- Optional full-video multimodal analysis (scene-by-scene actions, camera framing, on-screen text, dialogue summaries, sound design, pacing and escalation) using Gemini.
 - Time-coded reference timeline aligning scenes, frames and dialogue.
-- Structured JSON report, time-coded reference timeline, source-paced escalation map, and timed e-commerce storyboard with shot directions and evidence gates.
+- Structured JSON report, source-paced escalation map, and timed e-commerce storyboard with shot directions and evidence gates.
+- Manual GitHub Actions workflow to verify the Gemini API key without printing or exposing it.
 
 ## Run
 Requires Python 3.11+, FFmpeg and FFprobe.
@@ -27,19 +29,29 @@ Open http://localhost:8000.
 3. Copy the link and paste it into Echo Viral's Google Drive link field.
 4. Enter the original title and recreated title, then run analysis. Store/product URLs are not operator inputs; automatic store discovery is a later production stage.
 
-Only public Drive file links are supported. Private links and folders are not. The server downloads the file into its job storage and enforces the configured size and duration limits. Ensure adequate server disk space.
+Only public Drive file links are supported. Private links and folders are not. The server downloads the file into its job storage and enforces configured size and duration limits. Ensure adequate server disk space.
 
-## Optional full-video semantic analysis\nSet `ECHO_GEMINI_API_KEY` as a server environment variable (never commit it to GitHub or paste it into chat). Optional model setting: `ECHO_GEMINI_MODEL=gemini-2.5-flash`. When configured, Echo Viral uploads the reference video to Gemini, waits for processing, requests timestamped scene-by-scene visual/audio analysis and deletes the temporary provider file afterward. This sends the reference video to Google's Gemini service; use only video you are authorized to process. If the key is absent, the system still extracts cuts, frames and audio, but reports semantic analysis as disabled rather than pretending it understood the footage.\n\n## Optional speech transcription
+## Optional full-video semantic analysis
+Install the optional SDK:
+```bash
+pip install -r requirements-multimodal.txt
+```
+Set `ECHO_GEMINI_API_KEY` as a server environment variable. Never commit the key or paste it into chat. Optional model setting: `ECHO_GEMINI_MODEL=gemini-2.5-flash`. When configured, Echo Viral uploads the reference video to Gemini, waits for processing, requests timestamped scene-by-scene visual/audio analysis and deletes the temporary provider file afterward. This sends the reference video to Google's Gemini service; use only video you are authorized to process. If the key is absent, the system reports semantic analysis as disabled rather than pretending it understood the footage.
+
+### Verify the GitHub secret
+The repository includes a manual workflow named **Gemini Key Verification**. In GitHub, open Actions → Gemini Key Verification → Run workflow. It uses the repository secret named `ECHO_GEMINI_API_KEY` to make a small text request to the configured Gemini model. The key is never printed. A successful run verifies that GitHub Actions can authenticate with Gemini; it does not configure a separately hosted web server. For a deployed server, add the same secret through that host's private environment-variable settings.
+
+## Optional speech transcription
 ```bash
 pip install -r requirements-transcription.txt
 ```
-Set `ECHO_TRANSCRIPTION=local` before starting the server. Optional settings: `ECHO_WHISPER_MODEL=base`, `ECHO_WHISPER_DEVICE=cpu`, `ECHO_WHISPER_COMPUTE_TYPE=int8`. The first run downloads the model. Transcripts are machine-generated and require review.
+Set `ECHO_TRANSCRIPTION=local` before starting the server. Optional settings: `ECHO_WHISPER_MODEL=base`, `ECHO_WHISPER_DEVICE=cpu`, and `ECHO_WHISPER_COMPUTE_TYPE=int8`. The first run downloads the model. Transcripts are machine-generated and require review.
 
 ## API
 - `GET /health`
-- `POST /api/jobs/analyse` multipart fields: `reference_url` OR `video`, plus `new_title` and optional `reference_title`
+- `POST /api/jobs/analyse` multipart fields: `reference_url` OR `video`, plus `new_title` and `reference_title`
 - `GET /api/jobs/{job_id}`
 
-The time-coded reference timeline aligns measurable scene candidates, sampled frames and overlapping transcript segments. The escalation mapper divides the detected source chronology into ordered stages without claiming to understand their meaning. The storyboard creates timed creative beats and factual/rights quality gates. When Gemini is configured, semantic scene analysis and source escalation interpretation are attempted; review confidence and uncertainties before production. Automatic store discovery, evidence verification and final rendering are still separate later stages. It never invents website facts, prices, metrics or genuine reactions.
+The timeline aligns measurable scene candidates, sampled frames and overlapping transcript segments. The escalation mapper uses detected source chronology; Gemini can add semantic interpretation when enabled. Review confidence and uncertainties before production. Automatic store discovery, evidence verification and final rendering remain separate production stages. The system must not invent website facts, prices, metrics or genuine reactions.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
