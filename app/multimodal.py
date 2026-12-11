@@ -53,7 +53,7 @@ def analyse_video_semantics(
             time.sleep(3)
             uploaded = client.files.get(name=uploaded.name)
 
-        prompt = f"""
+        prompt = """
 You are a meticulous video editor and documentary-style scene analyst.
 Analyze the ENTIRE uploaded reference video, not just its title or sampled frames.
 Return only valid JSON. Do not copy dialogue or distinctive creative expression.
@@ -156,15 +156,15 @@ Every scene and escalation claim must cite scene numbers and timestamps.
 Use the source title only as context, never as evidence.
 
 Detected scene boundaries from FFmpeg (candidate cuts, not semantic truth):
-{json.dumps(scenes, ensure_ascii=False)}
+__SCENES_JSON__
 
 Transcript, if available (machine generated; may contain errors):
-{json.dumps(transcript, ensure_ascii=False)[:30000]}
+__TRANSCRIPT_JSON__
 
 Sampled frame timestamps:
-{json.dumps([f.get("timestamp_seconds") for f in frames], ensure_ascii=False)}
+__FRAME_TIMESTAMPS_JSON__
 """
-        response = client.models.generate_content(
+        prompt = (\n            prompt.replace("__SCENES_JSON__", json.dumps(scenes, ensure_ascii=False))\n            .replace("__TRANSCRIPT_JSON__", json.dumps(transcript, ensure_ascii=False)[:30000])\n            .replace("__FRAME_TIMESTAMPS_JSON__", json.dumps([f.get("timestamp_seconds") for f in frames], ensure_ascii=False))\n        )\n        response = client.models.generate_content(
             model=model,
             contents=[uploaded, prompt],
             config=types.GenerateContentConfig(
