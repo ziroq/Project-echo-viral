@@ -1,2 +1,3 @@
 # Optional cloud multimodal video understanding
 google-genai>=1.0,<2
+httpx>=0.27,<1
