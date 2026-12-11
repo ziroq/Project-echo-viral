@@ -4,12 +4,12 @@ from typing import Any
 
 
 ESCALATION_FUNCTIONS = [
-    ("entry", "Establish the baseline", "Show the simplest verified checkout experience and make the starting point instantly understandable."),
-    ("step_up", "Raise the first meaningful contrast", "Introduce a clearly stronger or more involved experience, with a visible reason it is different."),
-    ("bigger_leap", "Increase the gap", "Make the next comparison feel materially more ambitious; change the visual language, not just the narration."),
-    ("high_stakes", "Deliver the major escalation", "Use the strongest verified example available so far and make the difference legible on screen."),
-    ("extreme", "Reach the upper extreme", "Reserve the most exceptional verified example for this stage; do not label it with an invented monetary value."),
-    ("payoff", "Resolve the comparison", "Connect the final reveal back to the opening premise and deliver a clear, evidence-backed conclusion."),
+    ("entry", "Establish the baseline", "Show the simplest verified checkout experience and make the starting point instantly understandable.", "Make the starting point visually unmistakable."),
+    ("step_up", "Raise the first meaningful contrast", "Introduce a clearly stronger or more involved experience, with a visible reason it is different.", "Make the first difference obvious through a new visual demonstration."),
+    ("bigger_leap", "Increase the gap", "Make the next comparison feel materially more ambitious; change the visual language, not just the narration.", "Use a noticeably different setting, scale or interaction."),
+    ("high_stakes", "Deliver the major escalation", "Use the strongest verified example available so far and make the difference legible on screen.", "Increase visual intensity while keeping the evidence visible."),
+    ("extreme", "Reach the upper extreme", "Reserve the most exceptional verified example for this stage; do not label it with an invented monetary value.", "Give the exceptional example a distinct reveal and enough screen time to register."),
+    ("payoff", "Resolve the comparison", "Connect the final reveal back to the opening premise and deliver a clear, evidence-backed conclusion.", "Close the visual loop with a clear final comparison."),
 ]
 
 
