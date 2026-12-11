@@ -112,10 +112,28 @@ def analyse_video_semantics(
             uploaded = client.files.get(name=uploaded.name)
         prompt = """Analyze the entire uploaded reference video. Return JSON only.
 Do not copy dialogue or distinctive creative expression. Report only supported observations.
-Include video_summary, video_format, content_structure, scene_analysis array,
-escalation_analysis, editing_language, uncertainties. Identify hook, curiosity gaps,
-payoffs, stakes ladder, pattern interrupts, captions, audio, humor and audience value.
-Use timestamps. Paraphrase dialogue. Distinguish observation from inference.
+Return a deep, timestamped production breakdown, not a generic summary.
+Required JSON keys: video_summary, video_format, format_confidence, content_structure,
+scene_analysis, escalation_analysis, editing_language, audio_design, dialogue_analysis,
+caption_analysis, humor_analysis, retention_analysis, uncertainties.
+Scene analysis: identify every meaningful scene/beat across the FULL video, with scene_number,
+start_seconds, end_seconds, visual_description, people_roles_and_actions, dialogue_summary,
+on_screen_text (quote only short visible text), camera_framing_and_movement, cut_or_transition,
+sound_effects, music_state, pause_or_silence, humor_type, emotional_energy, story_function,
+retention_function, confidence. Do not omit scenes merely to shorten output.
+Escalation analysis: identify the actual ordered stages, start/end timestamps, what changes,
+why stakes/scale/complexity rise, visual evidence scene numbers, dialogue function, reveal/payoff,
+and relative pacing. Never infer escalation from the title alone.
+Dialogue analysis: distinguish host, co-host, participant and narration roles; summarize conversational
+exchanges, question/answer patterns, jokes, callbacks and audience address. Do not copy distinctive lines.
+Editing language: cut rhythm, average hold patterns, punch-ins, split screens, captions, graphic overlays,
+pattern interrupts and deliberate pauses, with timestamps and function.
+Audio design: music changes, impacts, whooshes, ticks, comic stings, risers, silence and speech mix,
+all with timestamps where observable.
+Caption analysis: caption style, timing, emphasis/highlight treatment and purpose.
+Humor analysis: identify visual and conversational humour beats and their function.
+Retention analysis: hook, open loops, stakes, escalation, resets, payoff and audience value.
+Use timestamps. Paraphrase dialogue. Separate direct observation from inference and mark confidence.
 Transcript: """ + json.dumps(transcript, ensure_ascii=False)[:30000]
         response = None
         last_error = None
