@@ -79,8 +79,8 @@ def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dic
             try:
                 response = page.goto(start_url, wait_until="domcontentloaded", timeout=35000)
                 page.wait_for_timeout(2500)
-                for _ in range(5):
-                    page.mouse.wheel(0, 520)
+                for _ in range(45):
+                    page.mouse.wheel(0, 420)
                     page.wait_for_timeout(1200)
                 final_url = page.url
                 if not public_http_url(final_url) or urlparse(final_url).hostname != urlparse(start_url).hostname:
@@ -108,8 +108,8 @@ def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dic
                     try:
                         response = page.goto(target, wait_until="domcontentloaded", timeout=30000)
                         page.wait_for_timeout(2200)
-                        for _ in range(5):
-                            page.mouse.wheel(0, 520)
+                        for _ in range(25):
+                            page.mouse.wheel(0, 360)
                             page.wait_for_timeout(1200)
                         if urlparse(page.url).hostname != urlparse(start_url).hostname:
                             continue
