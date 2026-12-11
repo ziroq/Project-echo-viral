@@ -70,9 +70,9 @@ def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dic
                 "checkout_verified": False,
             }
             context = browser.new_context(
-                viewport={"width": 1280, "height": 900},
+                viewport={"width": 390, "height": 844},
                 record_video_dir=str(domain_dir / "recordings"),
-                record_video_size={"width": 1280, "height": 900},
+                record_video_size={"width": 390, "height": 844},
                 locale="en-US",
             )
             page = context.new_page()
@@ -153,7 +153,7 @@ def synth_sfx(job: Path) -> list[dict]:
 
 async def make_voice(text: str, target: Path) -> None:
     import edge_tts
-    communicate = edge_tts.Communicate(text, voice="en-US-AndrewNeural", rate="+7%", volume="+0%")
+    communicate = edge_tts.Communicate(text, voice="en-US-ChristopherNeural", rate="-2%", volume="+0%")
     await communicate.save(str(target))
 
 
@@ -241,7 +241,7 @@ def main() -> int:
     if not video_assets:
         raise RuntimeError("Browser capture produced no usable moving video recordings.")
     edl = []
-    per = max(4.0, min(10.0, 42.0 / len(video_assets)))
+    per = max(12.0, min(35.0, 330.0 / len(video_assets)))
     for i, asset in enumerate(video_assets):
         edl.append({
             "asset_path": str(asset.relative_to(job)),
@@ -257,7 +257,7 @@ def main() -> int:
             "start_seconds": min(1.0 + i * 7.5, per * len(edl) - 0.5),
             "gain": 0.12 if i != 3 else 0.16,
         })
-    music = None
+    music = None\n    if sum(float(x["duration_seconds"]) for x in edl) < 300:\n        raise RuntimeError("Production footage is under five minutes. Refusing to publish a short placeholder; add enough distinct, evidence-backed stages and recordings.")
     render = render_vertical_video(
         job, edl, voiceover_path=str(voice.relative_to(job)),
         music_path=music, sound_effects=cues,
