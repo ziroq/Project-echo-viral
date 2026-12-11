@@ -306,7 +306,8 @@ def main() -> int:
     semantic = analyse_video_semantics(reference, [], [], transcript)
     report["reference_analysis"] = semantic
     if not semantic.get("semantic_understanding_complete"):
-        raise RuntimeError("STRICT QUALITY GATE: full semantic reference analysis is required; degraded local metadata cannot generate a video.")
+        reason = semantic.get("primary_provider_error") or semantic.get("message") or "No diagnostic returned."
+        raise RuntimeError(f"STRICT QUALITY GATE: semantic reference analysis did not complete. Provider diagnostic: {str(reason)[:1400]}")
     if len(semantic.get("scene_analysis", [])) < 8 or len(semantic.get("escalation_analysis", {}).get("stages", [])) < 3:
         raise RuntimeError("STRICT QUALITY GATE: reference analysis is too shallow.")
     report["analysis_mode"] = "full_semantic"
