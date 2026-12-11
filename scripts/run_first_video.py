@@ -78,7 +78,10 @@ def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dic
             page = context.new_page()
             try:
                 response = page.goto(start_url, wait_until="domcontentloaded", timeout=35000)
-                page.wait_for_timeout(2500)\n                for _ in range(5):\n                    page.mouse.wheel(0, 520)\n                    page.wait_for_timeout(1200)
+                page.wait_for_timeout(2500)
+                for _ in range(5):
+                    page.mouse.wheel(0, 520)
+                    page.wait_for_timeout(1200)
                 final_url = page.url
                 if not public_http_url(final_url) or urlparse(final_url).hostname != urlparse(start_url).hostname:
                     raise RuntimeError("Candidate redirected outside its original host; capture stopped.")
@@ -104,7 +107,10 @@ def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dic
                         continue
                     try:
                         response = page.goto(target, wait_until="domcontentloaded", timeout=30000)
-                        page.wait_for_timeout(2200)\n                        for _ in range(5):\n                            page.mouse.wheel(0, 520)\n                            page.wait_for_timeout(1200)
+                        page.wait_for_timeout(2200)
+                        for _ in range(5):
+                            page.mouse.wheel(0, 520)
+                            page.wait_for_timeout(1200)
                         if urlparse(page.url).hostname != urlparse(start_url).hostname:
                             continue
                         shot = domain_dir / f"product_{pidx}.png"
@@ -249,7 +255,13 @@ def main() -> int:
             "caption": "REAL PUBLIC STORE PAGE" if i % 2 == 0 else "OBSERVE THE ACTUAL INTERFACE",
             "caption_start_seconds": 0.2, "caption_end_seconds": min(600.0, actual_seconds[i]) - 0.2,
         })
-    actual_seconds = []\n    for asset in video_assets:\n        media = json.loads(command(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(asset)], 60))\n        actual_seconds.append(float(media.get("format", {}).get("duration") or 0))\n    if sum(actual_seconds) < 300:\n        raise RuntimeError(f"Only {sum(actual_seconds):.1f}s of genuine recorded footage was captured; minimum is 300s. Refusing to export a short or padded placeholder.")\n    sfx = synth_sfx(job)
+    actual_seconds = []
+    for asset in video_assets:
+        media = json.loads(command(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(asset)], 60))
+        actual_seconds.append(float(media.get("format", {}).get("duration") or 0))
+    if sum(actual_seconds) < 300:
+        raise RuntimeError(f"Only {sum(actual_seconds):.1f}s of genuine recorded footage was captured; minimum is 300s. Refusing to export a short or padded placeholder.")
+    sfx = synth_sfx(job)
     cues = []
     for i, path in enumerate(sfx):
         cues.append({
