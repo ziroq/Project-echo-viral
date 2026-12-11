@@ -402,10 +402,22 @@ def main() -> int:
         raise RuntimeError(f"Only {sum(asset_durations):.1f}s of genuine footage exists; need at least {MIN_OUTPUT_SECONDS}s.")
 
     edl = []
+    asset_used = {i: 0.0 for i in range(len(video_assets))}
     for i, scene in enumerate(scenes):
         asset_index = min(len(video_assets)-1, int(i * len(video_assets) / len(scenes)))
         asset = video_assets[asset_index]
         duration = float(scene["duration_seconds"])
+        source_start = asset_used[asset_index]
+        if source_start + duration > asset_durations[asset_index]:
+            # Move to another recording with remaining unused footage instead of replaying a page from zero.
+            choices = [k for k, total in enumerate(asset_durations) if asset_used[k] + duration <= total]
+            if choices:
+                asset_index = choices[0]
+                asset = video_assets[asset_index]
+                source_start = asset_used[asset_index]
+            else:
+                raise RuntimeError("Not enough distinct recorded footage for all screenplay scenes; refusing repeated or padded website clips.")
+        asset_used[asset_index] = source_start + duration
         caption_parts = [str(scene.get("headline") or "").strip()]
         caption_parts.extend(str(x).strip() for x in scene.get("caption_lines", []) if str(x).strip())
         highlight = str(scene.get("highlight_text") or "").strip()
@@ -416,8 +428,8 @@ def main() -> int:
         timed_captions.extend(str(x).strip() for x in scene.get("caption_lines", []) if str(x).strip())
         if highlight:
             timed_captions.append("LOOK HERE: " + highlight)
-        edl.append({"asset_path": str(asset.relative_to(job)), "duration_seconds": duration,
-            "caption": caption, "caption_lines": timed_captions,
+        edl.append({"asset_path": str(asset.relative_to(job)), "source_start_seconds": source_start,
+            "duration_seconds": duration, "caption": caption, "caption_lines": timed_captions,
             "caption_start_seconds": 0.0, "caption_end_seconds": duration,
             "source_mechanic": scene.get("source_mechanic"), "visual_sequence": scene.get("visual_sequence"),
             "pause_seconds": scene.get("pause_seconds"), "transition": scene.get("transition"),
