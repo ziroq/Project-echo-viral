@@ -86,8 +86,22 @@ def render_vertical_video(
         caption = str(shot.get("caption") or "").strip()
         cap_start = max(0.0, min(duration, float(shot.get("caption_start_seconds") or 0)))
         cap_end = max(cap_start, min(duration, float(shot.get("caption_end_seconds") or duration)))
-        if caption and cap_end > cap_start:
-            # SRT text is escaped conservatively; newlines are retained as separate lines.
+        timed_lines = shot.get("caption_lines") if isinstance(shot.get("caption_lines"), list) else []
+        if timed_lines:
+            # Animate concise phrase captions across the scene instead of leaving one block on screen.
+            line_span = max(1.0, duration / len(timed_lines))
+            for line_index, line in enumerate(timed_lines):
+                phrase = str(line).strip().replace("-->", "—>").replace("\\", "")
+                if not phrase:
+                    continue
+                line_start = min(duration, line_index * line_span)
+                line_end = min(duration, (line_index + 1) * line_span)
+                if line_end > line_start:
+                    subtitles.append(
+                        f"{len(subtitles)+1}\n{_srt_time(elapsed+line_start)} --> "
+                        f"{_srt_time(elapsed+line_end)}\n{phrase}\n"
+                    )
+        elif caption and cap_end > cap_start:
             safe_caption = caption.replace("-->", "—>").replace("\\", "")
             subtitles.append(
                 f"{len(subtitles)+1}\n{_srt_time(elapsed+cap_start)} --> "
