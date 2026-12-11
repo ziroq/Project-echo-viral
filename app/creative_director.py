@@ -24,7 +24,7 @@ For this checkout comparison, make a progressive ladder from simplest observed e
 Write lively original host narration and scripted host/co-host banter, humour, callbacks and reactions (never present as real customer quotes). Every beat must teach, demonstrate, reveal or resolve something concrete.
 No logo intro. Title premise in first 3 seconds. Use real browser evidence, close-ups, purposeful cuts, punch-ins, pauses, freeze frames, cursor focus, visible UI highlights, progress counter, stage cards, comparison layouts, kinetic text and payoff replay. No continuous scrolling.
 Specify timed captions, separate headline, highlight target (only exact text present in evidence), pauses, transitions, SFX and music intensity. Include deliberate near-silence before reveals.
-At least 18 scenes, each 12-55s, durations sum to {target_duration_seconds} +/-2s. At least 1250 words of spoken content total.
+At least 18 scenes, each 12-55s, durations sum to {target_duration_seconds} +/-2s. At least 1500 words of spoken content total.
 JSON only keys: title, reference_mechanics_used, acts, scenes, music_direction, quality_notes.
 Each scene MUST include scene_number, act, duration_seconds, source_reference_start, source_reference_end, source_mechanic, story_purpose, visual_sequence (2-5 shot/edit actions), browser_evidence_index (integer/null), host_dialogue, narration, caption_lines (2-5 short lines), headline, highlight_text, pause_seconds (0-3), transition, sfx (impact/whoosh/tick/riser/comic/silence/payoff), music_energy (low/medium/high/drop).
 Never copy distinctive source dialogue, creator identity, exact shots, signature graphics or music. Transfer broad mechanics only. No unsupported factual claims."""
@@ -45,7 +45,7 @@ Never copy distinctive source dialogue, creator identity, exact shots, signature
     total=sum(float(x.get("duration_seconds",0)) for x in beats)
     words=sum(len(re.findall(r"\b[\w’'-]+\b",str(x.get("narration",""))+" "+str(x.get("host_dialogue","")))) for x in beats)
     if not 600<=total<=900 or abs(total-target_duration_seconds)>2: raise RuntimeError(f"Screenplay duration gate failed: {total:.1f}s.")
-    if words<1250: raise RuntimeError(f"Screenplay too short: {words} spoken words; need 1250+.")
+    if words<1500: raise RuntimeError(f"Screenplay too short: {words} spoken words; need 1500+.")
     for i,x in enumerate(beats,1):
         for field in ("visual_sequence","caption_lines","headline","transition","sfx","music_energy","story_purpose"):
             if field not in x: raise RuntimeError(f"Scene {i} missing required direction: {field}")
