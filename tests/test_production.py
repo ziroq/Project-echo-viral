@@ -43,3 +43,13 @@ def test_public_url_rejects_local_and_non_http_targets():
     assert not public_http_url("file:///etc/passwd")
     assert not public_http_url("http://127.0.0.1/admin")
     assert not public_http_url("http://localhost/")
+
+ 
+def test_capture_candidate_limit_respects_requested_count():
+    from scripts.run_first_video import select_capture_candidates
+
+    candidates = [{"domain": f"store{i}.example"} for i in range(20)]
+    assert len(select_capture_candidates(candidates, 20)) == 20
+    assert len(select_capture_candidates(candidates, 12)) == 12
+    assert len(select_capture_candidates(candidates, 100)) == 20
+    assert len(select_capture_candidates(candidates, 0)) == 1
