@@ -153,7 +153,7 @@ def synth_sfx(job: Path) -> list[dict]:
 
 async def make_voice(text: str, target: Path) -> None:
     import edge_tts
-    communicate = edge_tts.Communicate(text, voice="en-US-ChristopherNeural", rate="-2%", volume="+0%")
+    communicate = edge_tts.Communicate(text, voice="en-US-AriaNeural", rate="-4%", volume="+0%")
     await communicate.save(str(target))
 
 
@@ -247,14 +247,14 @@ def main() -> int:
             "asset_path": str(asset.relative_to(job)),
             "duration_seconds": per,
             "caption": "REAL PUBLIC STORE PAGE" if i % 2 == 0 else "OBSERVE THE ACTUAL INTERFACE",
-            "caption_start_seconds": 0.2, "caption_end_seconds": per - 0.2,
+            "caption_start_seconds": 0.2, "caption_end_seconds": min(600.0, actual_seconds[i]) - 0.2,
         })
     actual_seconds = []\n    for asset in video_assets:\n        media = json.loads(command(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(asset)], 60))\n        actual_seconds.append(float(media.get("format", {}).get("duration") or 0))\n    if sum(actual_seconds) < 300:\n        raise RuntimeError(f"Only {sum(actual_seconds):.1f}s of genuine recorded footage was captured; minimum is 300s. Refusing to export a short or padded placeholder.")\n    sfx = synth_sfx(job)
     cues = []
     for i, path in enumerate(sfx):
         cues.append({
             "asset_path": str(path.relative_to(job)),
-            "start_seconds": min(1.0 + i * 7.5, per * len(edl) - 0.5),
+            "start_seconds": min(1.0 + i * 7.5, sum(actual_seconds) - 0.5),
             "gain": 0.12 if i != 3 else 0.16,
         })
     music = None
