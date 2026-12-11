@@ -34,21 +34,24 @@ def analyse_video_semantics(
             "semantic_understanding_complete": False,
         }
 
-    client = genai.Client(api_key=api_key)
     model = os.getenv("ECHO_GEMINI_MODEL", "gemini-2.5-flash")
+    client = None
     uploaded = None
     try:
+        client = genai.Client(api_key=api_key)
         uploaded = client.files.upload(file=str(video_path))
         deadline = time.monotonic() + 300
-        while getattr(uploaded, "state", None) and str(uploaded.state).upper().endswith("PROCESSING"):
+        while True:
+            raw_state = getattr(uploaded, "state", None)
+            state = getattr(raw_state, "name", str(raw_state or "")).upper()
+            if state == "ACTIVE":
+                break
+            if state == "FAILED":
+                raise RuntimeError("Gemini reported that video processing failed.")
             if time.monotonic() >= deadline:
                 raise TimeoutError("Gemini video processing exceeded five minutes.")
             time.sleep(3)
             uploaded = client.files.get(name=uploaded.name)
-
-        state = str(getattr(uploaded, "state", "")).upper()
-        if state and not state.endswith("ACTIVE"):
-            raise RuntimeError(f"Gemini could not process the uploaded video (state: {state}).")
 
         prompt = f"""
 You are a meticulous video editor and documentary-style scene analyst.
@@ -141,7 +144,7 @@ Sampled frame timestamps:
             "semantic_understanding_complete": False,
         }
     finally:
-        if uploaded is not None:
+        if uploaded is not None and client is not None:
             try:
                 client.files.delete(name=uploaded.name)
             except Exception:
