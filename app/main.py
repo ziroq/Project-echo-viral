@@ -8,8 +8,6 @@ from app.transcription import transcribe_audio
 from app.drive import download_public_drive_video
 from app.blueprint import build_reference_timeline
 from app.storyboard import build_adaptation_storyboard
-from app.storyboard import build_storyboard
-from app.storyboard import build_adaptation_storyboard
 
 DATA = Path(os.getenv("ECHO_DATA_DIR", "./data")).resolve()
 JOBS = DATA / "jobs"
@@ -167,7 +165,9 @@ async def create_job(
     new_title: str = Form(...), reference_title: str = Form(""),
 ) -> dict:
     if not new_title.strip() or len(new_title) > 240:
-        raise HTTPException(400, "Enter a title up to 240 characters.")
+        raise HTTPException(400, "Enter a recreated video title up to 240 characters.")
+    if not reference_title.strip() or len(reference_title) > 240:
+        raise HTTPException(400, "Enter the original reference video title up to 240 characters.")
     has_upload = video is not None and bool(video.filename)
     has_link = bool(reference_url.strip())
     if has_upload == has_link:
