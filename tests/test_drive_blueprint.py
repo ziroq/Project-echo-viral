@@ -11,7 +11,7 @@ from app.blueprint import build_reference_timeline
     "https://drive.google.com/open?id=1AbCdEfGhIjKlMnOp",
 ])
 def test_accepts_supported_drive_share_links(url):
-    assert "drive.google.com/uc?id=1AbCdEfGhIjKlMnOp" == validate_drive_link(url)
+    assert "https://drive.google.com/uc?id=1AbCdEfGhIjKlMnOp" == validate_drive_link(url)
 
 
 @pytest.mark.parametrize("url", [
