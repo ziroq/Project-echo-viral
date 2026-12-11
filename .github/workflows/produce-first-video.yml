@@ -76,11 +76,11 @@ jobs:
               raise SystemExit(f"Final video is {duration:.1f}s; required range is 600–900s.")
           print(f"Verified final duration: {duration:.1f}s (10–15 minutes)")
           PY
-      - name: Upload finished video and production evidence
-        if: always()
+      - name: Upload final MP4 only
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: echo-viral-first-video
-          path: output/
-          if-no-files-found: warn
+          name: echo-viral-final-video
+          path: output/first_video_job/echo_viral_final.mp4
+          if-no-files-found: error
           retention-days: 14
