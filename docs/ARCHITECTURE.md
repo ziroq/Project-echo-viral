@@ -1,8 +1,10 @@
 # Echo Viral architecture
 
-## Inputs
-- Reference video uploaded directly, or a public Google Drive sharing link.
-- New e-commerce video title/concept (dynamic; no fixed title template).
+## Operator inputs
+- Original reference video title.
+- Recreated video title/concept.
+- Reference video (public Google Drive link or direct upload).
+- Store/product URLs are not operator inputs; the intended research stage discovers candidate stores automatically.
 
 ## Implemented pipeline
 1. Media intake with file extension, size and duration checks.
@@ -12,7 +14,7 @@
 5. Timestamped frame sampling and audio extraction.
 6. Optional local speech transcription with segment and word timestamps (faster-whisper).
 7. Time-coded reference timeline joining scene boundaries, sampled frames and overlapping transcript segments.
-8. Six-beat original e-commerce storyboard with adjustable duration, shot directions, asset requirements and fact/rights quality gates.\n9. Structured JSON report containing the reference timeline and storyboard.
+8. Source-paced escalation scaffold that partitions the reference timeline into ordered stages; semantic meaning is deliberately left unverified.\n9. Six-beat starter storyboard with shot directions, asset requirements and fact/rights quality gates.\n9. Structured JSON report containing the reference timeline and storyboard.
 
 ## Google Drive intake
 - Install `pip install -r requirements-drive.txt`.
