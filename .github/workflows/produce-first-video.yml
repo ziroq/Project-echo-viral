@@ -3,7 +3,9 @@ on:
   push:
     branches: [main]
     paths:
-      - "app/multimodal.py"\n      - "app/render.py"\n      - "scripts/run_first_video.py"\n      - "app/retention.py"\n      - "app/research.py"
+      - "app/**"
+      - "scripts/run_first_video.py"
+      - "requirements*.txt"\n      - "app/render.py"\n      - "scripts/run_first_video.py"\n      - "app/retention.py"\n      - "app/research.py"
       - ".github/workflows/produce-first-video.yml"
   workflow_dispatch:
     inputs:
@@ -51,7 +53,7 @@ jobs:
       - name: Run complete production pipeline
         env:
           ECHO_GEMINI_API_KEY: ${{ secrets.ECHO_GEMINI_API_KEY }}
-          ECHO_GEMINI_MODEL: gemini-3.5-flash-lite
+          ECHO_GEMINI_MODEL: gemini-2.5-flash
           ECHO_OUTPUT_DIR: output
           ECHO_REFERENCE_URL: ${{ inputs.reference_url || 'https://drive.google.com/file/d/1puTIBnCkbGNAI0NvrV8Tqf16d4NlPy4z/view?usp=drivesdk' }}
           ECHO_REFERENCE_TITLE: ${{ inputs.reference_title || '$1 Car vs $100,000,000 Car' }}
@@ -62,6 +64,15 @@ jobs:
             --reference-url "$ECHO_REFERENCE_URL" \
             --reference-title "$ECHO_REFERENCE_TITLE" \
             --new-title "$ECHO_NEW_TITLE"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("output/first_video_job/production_report.json").read_text())
+          duration = float(report["render"]["duration_seconds"])
+          if duration < 300:
+              raise SystemExit(f"Final video is {duration:.1f}s; minimum is 300s.")
+          print(f"Verified final duration: {duration:.1f}s")
+          PY
       - name: Upload finished video and production evidence
         if: always()
         uses: actions/upload-artifact@v4
