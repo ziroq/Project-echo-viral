@@ -90,8 +90,8 @@ def render_vertical_video(
             # SRT text is escaped conservatively; newlines are retained as separate lines.
             safe_caption = caption.replace("-->", "—>").replace("\\", "")
             subtitles.append(
-                f"{len(subtitles)+1}\\n{_srt_time(elapsed+cap_start)} --> "
-                f"{_srt_time(elapsed+cap_end)}\\n{safe_caption}\\n"
+                f"{len(subtitles)+1}\n{_srt_time(elapsed+cap_start)} --> "
+                f"{_srt_time(elapsed+cap_end)}\n{safe_caption}\n"
             )
         manifest.append({
             "segment": index, "source": str(source.relative_to(job_dir)),
@@ -102,7 +102,7 @@ def render_vertical_video(
         elapsed += duration
 
     concat_file = work / "concat.txt"
-    concat_file.write_text("".join(f"file '{p.as_posix()}'\\n" for p in rendered_parts), encoding="utf-8")
+    concat_file.write_text("".join(f"file '{p.as_posix()}'\n" for p in rendered_parts), encoding="utf-8")
     silent = work / "picture_only.mp4"
     _run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "concat",
           "-safe", "0", "-i", str(concat_file), "-c", "copy", str(silent)])
@@ -111,7 +111,7 @@ def render_vertical_video(
     picture = silent
     if subtitles:
         caption_file = work / "captions.srt"
-        caption_file.write_text("\\n".join(subtitles), encoding="utf-8")
+        caption_file.write_text("\n".join(subtitles), encoding="utf-8")
         picture = work / "captioned.mp4"
         _run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(silent),
               "-vf", _subtitle_filter(caption_file), "-c:v", "libx264", "-preset", "medium",
