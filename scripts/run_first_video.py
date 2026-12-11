@@ -1,0 +1,285 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from app.drive import download_public_drive_video
+from app.research import discover_candidate_stores, public_http_url
+from app.multimodal import analyse_video_semantics
+from app.transcription import transcribe_audio
+from app.production import build_production_package
+from app.sound_design import build_sound_design_plan
+from app.render import render_vertical_video
+
+MAX_BYTES = 1024 * 1024 * 1024
+MAX_REFERENCE_SECONDS = 7200
+CHECKPOINTS = [
+    ("product_page", "Product page clarity"),
+    ("cart_entry", "Cart entry and item summary"),
+    ("shipping_visibility", "Shipping information visibility"),
+    ("checkout_entry", "Checkout entry and next-step clarity"),
+]
+
+
+def command(args: list[str], timeout: int = 900) -> str:
+    p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    if p.returncode:
+        raise RuntimeError((p.stderr or p.stdout or "Command failed")[-2500:])
+    return p.stdout
+
+
+def probe(path: Path) -> dict:
+    data = json.loads(command(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)], 90))
+    video = next((s for s in data.get("streams", []) if s.get("codec_type") == "video"), None)
+    if not video:
+        raise ValueError("Reference file has no video stream.")
+    duration = float(data.get("format", {}).get("duration") or 0)
+    if not 0 < duration <= MAX_REFERENCE_SECONDS:
+        raise ValueError("Reference duration is outside the configured limit.")
+    return {"duration_seconds": duration, "width": video.get("width"), "height": video.get("height")}
+
+
+def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dict]:
+    from playwright.sync_api import sync_playwright
+    results = []
+    selected = candidates[:limit]
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
+        for index, candidate in enumerate(selected, 1):
+            start_url = candidate.get("url", "")
+            if not public_http_url(start_url):
+                continue
+            domain_dir = job / "sites" / f"site_{index}"
+            domain_dir.mkdir(parents=True, exist_ok=True)
+            record = {
+                "domain": candidate.get("domain"), "candidate_url": start_url,
+                "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+                "pages": [], "evidence_level": "public_page_observation_only",
+                "checkout_verified": False,
+            }
+            context = browser.new_context(
+                viewport={"width": 1280, "height": 900},
+                record_video_dir=str(domain_dir / "recordings"),
+                record_video_size={"width": 1280, "height": 900},
+                locale="en-US",
+            )
+            page = context.new_page()
+            try:
+                response = page.goto(start_url, wait_until="domcontentloaded", timeout=35000)
+                page.wait_for_timeout(2200)
+                final_url = page.url
+                if not public_http_url(final_url) or urlparse(final_url).hostname != urlparse(start_url).hostname:
+                    raise RuntimeError("Candidate redirected outside its original host; capture stopped.")
+                page.screenshot(path=str(domain_dir / "home.png"), full_page=False)
+                links = page.locator("a[href]").evaluate_all("""els => els.map(a => ({href:a.href,text:(a.innerText||a.getAttribute('aria-label')||'').trim().slice(0,120)}))""")
+                product_links = []
+                for link in links:
+                    href = link.get("href", "")
+                    parsed = urlparse(href)
+                    if parsed.scheme in ("http", "https") and parsed.hostname == urlparse(start_url).hostname:
+                        if re.search(r"/(products?|shop|collections?)/", parsed.path, re.I):
+                            product_links.append(link)
+                record["pages"].append({
+                    "kind": "home", "url": final_url,
+                    "http_status": response.status if response else None,
+                    "title": (page.title() or "")[:250],
+                    "visible_text": re.sub(r"\\s+", " ", page.locator("body").inner_text(timeout=10000))[:5000],
+                    "screenshot": str((domain_dir / "home.png").relative_to(job)),
+                })
+                for pidx, link in enumerate(product_links[:1], 1):
+                    target = link["href"]
+                    if not public_http_url(target) or urlparse(target).hostname != urlparse(start_url).hostname:
+                        continue
+                    try:
+                        response = page.goto(target, wait_until="domcontentloaded", timeout=30000)
+                        page.wait_for_timeout(1800)
+                        if urlparse(page.url).hostname != urlparse(start_url).hostname:
+                            continue
+                        shot = domain_dir / f"product_{pidx}.png"
+                        page.screenshot(path=str(shot), full_page=False)
+                        body = re.sub(r"\\s+", " ", page.locator("body").inner_text(timeout=10000))[:6000]
+                        record["pages"].append({
+                            "kind": "product", "url": page.url,
+                            "http_status": response.status if response else None,
+                            "title": (page.title() or "")[:250],
+                            "visible_text": body,
+                            "screenshot": str(shot.relative_to(job)),
+                        })
+                    except Exception as exc:
+                        record.setdefault("capture_notes", []).append(str(exc)[:250])
+            except Exception as exc:
+                record["capture_error"] = str(exc)[:500]
+            finally:
+                page.close()
+                context.close()
+                videos = list((domain_dir / "recordings").glob("*.webm")) if (domain_dir / "recordings").exists() else []
+                record["recordings"] = [str(v.relative_to(job)) for v in videos]
+            results.append(record)
+        browser.close()
+    return results
+
+
+def synth_sfx(job: Path) -> list[dict]:
+    folder = job / "audio"
+    folder.mkdir(exist_ok=True)
+    specs = [
+        ("impact.wav", 180, 0.22),
+        ("tick.wav", 880, 0.08),
+        ("whoosh.wav", 110, 0.35),
+        ("payoff.wav", 260, 0.28),
+    ]
+    made = []
+    for name, freq, duration in specs:
+        target = folder / name
+        command(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                 "-f", "lavfi", "-i", f"sine=frequency={freq}:duration={duration}",
+                 "-af", "afade=t=out:st=0.02:d=0.18,volume=0.18",
+                 "-c:a", "pcm_s16le", str(target)], 60)
+        made.append(target)
+    return made
+
+
+async def make_voice(text: str, target: Path) -> None:
+    import edge_tts
+    communicate = edge_tts.Communicate(text, voice="en-US-AndrewNeural", rate="+7%", volume="+0%")
+    await communicate.save(str(target))
+
+
+def build_script(title: str, captures: list[dict]) -> tuple[str, list[dict]]:
+    lines = [
+        "A checkout can look effortless on the product page. The real test starts when you try to move forward.",
+        "We are comparing real public storefront experiences using the same checkpoints. We are observing the interface only, not placing orders or entering personal information.",
+    ]
+    evidence = []
+    for index, site in enumerate(captures, 1):
+        pages = site.get("pages", [])
+        if not pages:
+            continue
+        home = pages[0]
+        lines.append(f"Store example {index}. The public page is titled {home.get('title') or 'untitled'}. Here is the actual page, captured on screen.")
+        evidence.append({
+            "store": site.get("domain"), "url": home.get("url"),
+            "captured_at_utc": site.get("captured_at_utc"),
+            "finding": f"Public page title observed: {home.get('title') or 'untitled'}.",
+            "verified": True, "scope": "visible page metadata only",
+        })
+        for product in pages[1:]:
+            text = product.get("visible_text", "")
+            price_match = re.search(r"(?:[$£€]|USD\\s?)\\s?\\d[\\d,.]*", text)
+            observed = f"Product page title: {product.get('title') or 'untitled'}."
+            if price_match:
+                observed += f" Visible price text: {price_match.group(0)}."
+            lines.append(observed + " This is a page observation, not a checkout or performance score.")
+            evidence.append({
+                "store": site.get("domain"), "url": product.get("url"),
+                "captured_at_utc": site.get("captured_at_utc"),
+                "finding": observed, "verified": True,
+                "scope": "visible product page text only",
+            })
+    lines.append("A product page is only one checkpoint. We stop before payment, account creation or personal-data entry. These recordings show what was publicly visible—not conversion rates or a guaranteed winner.")
+    return " ".join(lines), evidence
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--reference-url", required=True)
+    parser.add_argument("--reference-title", required=True)
+    parser.add_argument("--new-title", required=True)
+    args = parser.parse_args()
+    out = Path(os.getenv("ECHO_OUTPUT_DIR", "output")).resolve()
+    job = out / "first_video_job"
+    job.mkdir(parents=True, exist_ok=True)
+    report = {"reference_title": args.reference_title, "new_title": args.new_title, "status": "started"}
+    (job / "job.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    reference = job / "reference.mp4"
+    report["drive_source"] = download_public_drive_video(args.reference_url, reference, MAX_BYTES)
+    report["reference_media"] = probe(reference)
+    audio = job / "reference_audio.wav"
+    command(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(reference),
+             "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(audio)], 600)
+    transcript = transcribe_audio(audio)
+    report["transcription"] = {"status": transcript.get("status"), "segment_count": len(transcript.get("segments", []))}
+    semantic = analyse_video_semantics(reference, [], [], transcript)
+    report["reference_analysis"] = semantic
+    if not semantic.get("semantic_understanding_complete"):
+        raise RuntimeError("Reference video semantic analysis failed. Configure ECHO_GEMINI_API_KEY and rerun. " + str(semantic.get("message", "")))
+
+    research = discover_candidate_stores(args.new_title, limit=12)
+    report["store_discovery"] = research
+    if not research.get("candidates"):
+        raise RuntimeError("No candidate stores found. Search provider returned no candidates; rerun after connectivity is restored.")
+    captures = capture_sites(research["candidates"], job, limit=2)
+    report["public_site_captures"] = captures
+    script, evidence = build_script(args.new_title, captures)
+    if not captures or not any(s.get("pages") for s in captures):
+        raise RuntimeError("No public store pages could be captured; refusing to render fabricated store footage.")
+    report["verified_evidence"] = evidence
+    (job / "narration.txt").write_text(script, encoding="utf-8")
+    voice = job / "narration.mp3"
+    asyncio.run(make_voice(script, voice))
+
+    # Turn captured browser recordings into short, real moving demonstrations.
+    video_assets = []
+    for site in captures:
+        for rel in site.get("recordings", []):
+            path = job / rel
+            if path.exists() and path.stat().st_size > 50000:
+                video_assets.append(path)
+    if not video_assets:
+        raise RuntimeError("Browser capture produced no usable moving video recordings.")
+    edl = []
+    per = max(4.0, min(10.0, 42.0 / len(video_assets)))
+    for i, asset in enumerate(video_assets):
+        edl.append({
+            "asset_path": str(asset.relative_to(job)),
+            "duration_seconds": per,
+            "caption": "REAL PUBLIC STORE PAGE" if i % 2 == 0 else "OBSERVE THE ACTUAL INTERFACE",
+            "caption_start_seconds": 0.2, "caption_end_seconds": per - 0.2,
+        })
+    sfx = synth_sfx(job)
+    cues = []
+    for i, path in enumerate(sfx):
+        cues.append({
+            "asset_path": str(path.relative_to(job)),
+            "start_seconds": min(1.0 + i * 7.5, per * len(edl) - 0.5),
+            "gain": 0.12 if i != 3 else 0.16,
+        })
+    music = None
+    render = render_vertical_video(
+        job, edl, voiceover_path=str(voice.relative_to(job)),
+        music_path=music, sound_effects=cues,
+    )
+    report["render"] = render
+    report["status"] = "rendered"
+    report["output_video"] = render["output_file"]
+    report["publishable"] = False
+    report["final_review_required"] = [
+        "Review the complete MP4 and ensure all page recordings match the narration.",
+        "Check brand/context accuracy and remove any irrelevant candidate.",
+        "Review synthesized narration pronunciation and audio balance.",
+        "No checkout submission, account access, payment or personal data entry was performed.",
+    ]
+    (job / "production_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps({"status": "rendered", "video": str(job / render["output_file"]), "report": str(job / "production_report.json")}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"PRODUCTION FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        raise
