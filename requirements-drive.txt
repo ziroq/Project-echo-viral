@@ -1,0 +1,2 @@
+# Optional public Google Drive link intake
+gdown>=5.2,<6
