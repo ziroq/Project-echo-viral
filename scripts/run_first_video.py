@@ -54,7 +54,7 @@ def probe(path: Path) -> dict:
 def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dict]:
     from playwright.sync_api import sync_playwright
     results = []
-    selected = candidates[:limit]
+    selected = candidates[:max(6, min(limit, 8))]
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
         for index, candidate in enumerate(selected, 1):
@@ -78,7 +78,7 @@ def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dic
             page = context.new_page()
             try:
                 response = page.goto(start_url, wait_until="domcontentloaded", timeout=35000)
-                page.wait_for_timeout(2200)
+                page.wait_for_timeout(2500)\n                for _ in range(5):\n                    page.mouse.wheel(0, 520)\n                    page.wait_for_timeout(1200)
                 final_url = page.url
                 if not public_http_url(final_url) or urlparse(final_url).hostname != urlparse(start_url).hostname:
                     raise RuntimeError("Candidate redirected outside its original host; capture stopped.")
@@ -104,7 +104,7 @@ def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dic
                         continue
                     try:
                         response = page.goto(target, wait_until="domcontentloaded", timeout=30000)
-                        page.wait_for_timeout(1800)
+                        page.wait_for_timeout(2200)\n                        for _ in range(5):\n                            page.mouse.wheel(0, 520)\n                            page.wait_for_timeout(1200)
                         if urlparse(page.url).hostname != urlparse(start_url).hostname:
                             continue
                         shot = domain_dir / f"product_{pidx}.png"
@@ -221,10 +221,10 @@ def main() -> int:
     report["store_discovery"] = research
     if not research.get("candidates"):
         raise RuntimeError("No candidate stores found. Search provider returned no candidates; rerun after connectivity is restored.")
-    captures = capture_sites(research["candidates"], job, limit=2)
+    captures = capture_sites(research["candidates"], job, limit=6)
     report["public_site_captures"] = captures
     script, evidence = build_script(args.new_title, captures)
-    if not captures or not any(s.get("pages") for s in captures):
+    if len([s for s in captures if len(s.get("pages", [])) >= 2]) < 2:
         raise RuntimeError("No public store pages could be captured; refusing to render fabricated store footage.")
     report["verified_evidence"] = evidence
     (job / "narration.txt").write_text(script, encoding="utf-8")
@@ -241,7 +241,7 @@ def main() -> int:
     if not video_assets:
         raise RuntimeError("Browser capture produced no usable moving video recordings.")
     edl = []
-    per = max(12.0, min(35.0, 330.0 / len(video_assets)))
+    per = 60.0
     for i, asset in enumerate(video_assets):
         edl.append({
             "asset_path": str(asset.relative_to(job)),
@@ -249,7 +249,7 @@ def main() -> int:
             "caption": "REAL PUBLIC STORE PAGE" if i % 2 == 0 else "OBSERVE THE ACTUAL INTERFACE",
             "caption_start_seconds": 0.2, "caption_end_seconds": per - 0.2,
         })
-    sfx = synth_sfx(job)
+    actual_seconds = []\n    for asset in video_assets:\n        media = json.loads(command(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(asset)], 60))\n        actual_seconds.append(float(media.get("format", {}).get("duration") or 0))\n    if sum(actual_seconds) < 300:\n        raise RuntimeError(f"Only {sum(actual_seconds):.1f}s of genuine recorded footage was captured; minimum is 300s. Refusing to export a short or padded placeholder.")\n    sfx = synth_sfx(job)
     cues = []
     for i, path in enumerate(sfx):
         cues.append({
@@ -257,7 +257,7 @@ def main() -> int:
             "start_seconds": min(1.0 + i * 7.5, per * len(edl) - 0.5),
             "gain": 0.12 if i != 3 else 0.16,
         })
-    music = None\n    if sum(float(x["duration_seconds"]) for x in edl) < 300:\n        raise RuntimeError("Production footage is under five minutes. Refusing to publish a short placeholder; add enough distinct, evidence-backed stages and recordings.")
+    music = None
     render = render_vertical_video(
         job, edl, voiceover_path=str(voice.relative_to(job)),
         music_path=music, sound_effects=cues,
