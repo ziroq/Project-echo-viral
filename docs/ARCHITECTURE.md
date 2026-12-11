@@ -12,7 +12,7 @@
 5. Timestamped frame sampling and audio extraction.
 6. Optional local speech transcription with segment and word timestamps (faster-whisper).
 7. Time-coded reference timeline joining scene boundaries, sampled frames and overlapping transcript segments.
-8. Structured JSON report and e-commerce adaptation scaffold.
+8. Six-beat original e-commerce storyboard with adjustable duration, shot directions, asset requirements and fact/rights quality gates.\n9. Structured JSON report containing the reference timeline and storyboard.
 
 ## Google Drive intake
 - Install `pip install -r requirements-drive.txt`.
@@ -39,7 +39,7 @@ Do not invent website costs, revenue, traffic, conversion rates, product claims 
 ## Next stages
 - Multimodal frame/audio interpretation with an explicitly configured provider.
 - Evidence-backed public store research.
-- Dynamic original storyboard and shoot plan.
+- Multimodal frame/audio interpretation with an explicitly configured provider.\n- Evidence-backed public store research.\n- Shoot plan, footage/reaction intake with consent and provenance.\n- Edit decision list, render adapter and quality control.
 - Footage/reaction intake with consent and provenance.
 - Edit decision list, render adapter and quality control.
 
