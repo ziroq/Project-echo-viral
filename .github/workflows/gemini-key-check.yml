@@ -1,0 +1,27 @@
+name: Gemini Key Verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install Gemini SDK
+        run: pip install -r requirements-multimodal.txt
+      - name: Verify Gemini connection
+        env:
+          ECHO_GEMINI_API_KEY: ${{ secrets.ECHO_GEMINI_API_KEY }}
+          ECHO_GEMINI_MODEL: gemini-2.5-flash
+        run: python scripts/verify_gemini.py
