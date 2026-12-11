@@ -95,12 +95,42 @@ Required JSON shape:
   "recurring_shot_patterns": [], "caption_style": "observed or unknown",
   "sound_design_patterns": [], "humor_or_reaction_beats": [],
   "dead_air_or_low_energy_intervals": [],
-  "opening_hook_mechanism": "describe",
-  "ending_payoff_mechanism": "describe"
+  "opening_hook_mechanism": "describe with exact timestamps and visual/audio evidence",
+  "ending_payoff_mechanism": "describe with exact timestamps and visual/audio evidence",
+  "retention_mechanics": [
+   {"start_seconds": 0.0, "end_seconds": 3.0, "device": "specific hook mechanism", "evidence_scene_numbers": [], "confidence": "high/medium/low"}
+  ],
+  "curiosity_gaps_and_payoffs": [
+   {"question_created": "paraphrase", "created_at_seconds": 0.0, "payoff_at_seconds": 10.0, "payoff_description": "observed resolution or unresolved", "evidence_scene_numbers": []}
+  ],
+  "stakes_ladder": [
+   {"stage_number": 1, "what_is_at_stake": "relative descriptive stakes", "what_changes": "observable escalation", "scene_numbers": [], "timestamp_range": [0.0, 5.0]}
+  ],
+  "pattern_interrupts": [
+   {"timestamp_seconds": 0.0, "visual_or_audio_change": "observed", "story_purpose": "observed or uncertain", "scene_number": 1}
+  ],
+  "quote_and_caption_analysis": {
+   "short_spoken_hook_paraphrase": "paraphrase only; never reproduce dialogue",
+   "recurring_caption_functions": [],
+   "caption_density_and_timing": "observed or unknown"
+  },
+  "low_energy_intervals": [
+   {"start_seconds": 0.0, "end_seconds": 0.0, "reason": "observed or uncertain"}
+  ]
  }},
  "uncertainties": []
 }}
 
+Retention analysis is a core requirement, not an optional summary:
+- Identify the actual opening hook, why it creates a question, and the exact evidence/timestamps.
+- Track each curiosity gap: when it is introduced and when/how it is paid off. Mark unresolved gaps honestly.
+- Build the complete stakes ladder in source order. Describe what concretely changes at each step; do not confuse louder editing with higher stakes.
+- Identify every meaningful pattern interrupt (visual, sound, caption, reveal, reaction, location or camera change) and its story purpose.
+- Measure observed pacing in timestamp ranges; distinguish fast cutting from meaningful story progression.
+- Identify short spoken hook/caption functions, but paraphrase all dialogue. Do not copy exact quotes, catchphrases or signature wording.
+- Note low-energy intervals and why they feel low-energy, grounded in the footage.
+- Do not invent audience-retention percentages, viewer psychology, or guaranteed performance.
+- For the adaptation, transfer the underlying mechanism with original wording and distinct visuals.
 Important: create as many scene entries and escalation stages as the actual video requires.
 Do not force six stages. Do not infer vehicle tiers or prices from the title alone.
 Every scene and escalation claim must cite scene numbers and timestamps.
