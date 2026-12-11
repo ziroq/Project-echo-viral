@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "app/multimodal.py"
+      - "app/multimodal.py"\n      - "app/render.py"\n      - "scripts/run_first_video.py"\n      - "app/retention.py"\n      - "app/research.py"
       - ".github/workflows/produce-first-video.yml"
   workflow_dispatch:
     inputs:
