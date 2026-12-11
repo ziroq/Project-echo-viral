@@ -1,35 +1,35 @@
 from pathlib import Path
 
-from app.multimodal import analyse_video_semantics
+from app import multimodal
 
 
-def test_semantic_analysis_disabled_only_when_no_provider_keys(monkeypatch):
+def test_no_api_key_uses_local_evidence_fallback(monkeypatch):
     monkeypatch.delenv("ECHO_GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("ECHO_FALLBACK_API_KEY", raising=False)
-    result = analyse_video_semantics(Path("reference.mp4"), [], [], {})
-    assert result["status"] == "disabled"
-    assert result["semantic_understanding_complete"] is False
-    assert "ECHO_GEMINI_API_KEY" in result["message"]
-
-
-def test_secondary_provider_is_used_when_gemini_key_is_missing(monkeypatch):
-    monkeypatch.delenv("ECHO_GEMINI_API_KEY", raising=False)
-    monkeypatch.setenv("ECHO_FALLBACK_API_KEY", "test-secondary-key")
-    expected = {
-        "status": "completed",
-        "provider": "openai_compatible_fallback",
-        "semantic_understanding_complete": True,
-        "scene_analysis": [],
-    }
-    monkeypatch.setattr("app.multimodal._analyse_with_fallback", lambda *args: expected)
-    result = analyse_video_semantics(Path("reference.mp4"), [], [], {})
+    expected = {"status": "degraded_local_evidence", "local_evidence_available": True,
+                "semantic_understanding_complete": False}
+    monkeypatch.setattr(multimodal, "_local_evidence_analysis", lambda *args: expected)
+    result = multimodal.analyse_video_semantics(Path("reference.mp4"), [], [], {})
     assert result is expected
 
 
-def test_secondary_provider_is_used_after_gemini_failure(monkeypatch):
-    monkeypatch.setenv("ECHO_GEMINI_API_KEY", "test-gemini-key")
-    monkeypatch.setenv("ECHO_FALLBACK_API_KEY", "test-secondary-key")
-    from app import multimodal
+def test_local_fallback_failure_is_reported_without_fabricating_success(monkeypatch):
+    monkeypatch.delenv("ECHO_GEMINI_API_KEY", raising=False)
+    def fail(*args):
+        raise RuntimeError("ffmpeg unavailable")
+    monkeypatch.setattr(multimodal, "_local_evidence_analysis", fail)
+    result = multimodal.analyse_video_semantics(Path("reference.mp4"), [], [], {})
+    assert result["status"] == "failed"
+    assert result["local_evidence_available"] is False
+    assert result["semantic_understanding_complete"] is False
+
+
+def test_gemini_failure_falls_back_to_local_evidence(monkeypatch):
+    monkeypatch.setenv("ECHO_GEMINI_API_KEY", "test-key")
+    expected = {"status": "degraded_local_evidence", "local_evidence_available": True,
+                "semantic_understanding_complete": False}
+    monkeypatch.setattr(multimodal, "_local_evidence_analysis", lambda *args: expected)
+    import sys
+    import types
 
     class FakeFiles:
         def upload(self, file):
@@ -38,24 +38,9 @@ def test_secondary_provider_is_used_after_gemini_failure(monkeypatch):
     class FakeClient:
         files = FakeFiles()
 
-    class FakeGenai:
-        @staticmethod
-        def Client(api_key):
-            return FakeClient()
-
-    monkeypatch.setattr(multimodal, "time", multimodal.time)
-    monkeypatch.setattr(multimodal, "_analyse_with_fallback", lambda *args: {
-        "status": "completed",
-        "provider": "openai_compatible_fallback",
-        "semantic_understanding_complete": True,
-        "scene_analysis": [],
-    })
-    # The Google SDK is optional in CI; inject a minimal SDK surface.
-    import sys
-    import types
     google = types.ModuleType("google")
     genai_module = types.ModuleType("google.genai")
-    genai_module.Client = FakeGenai.Client
+    genai_module.Client = lambda api_key: FakeClient()
     types_module = types.ModuleType("google.genai.types")
     types_module.GenerateContentConfig = lambda **kwargs: kwargs
     genai_module.types = types_module
@@ -63,7 +48,7 @@ def test_secondary_provider_is_used_after_gemini_failure(monkeypatch):
     monkeypatch.setitem(sys.modules, "google", google)
     monkeypatch.setitem(sys.modules, "google.genai", genai_module)
     monkeypatch.setitem(sys.modules, "google.genai.types", types_module)
+
     result = multimodal.analyse_video_semantics(Path("reference.mp4"), [], [], {})
-    assert result["provider"] == "openai_compatible_fallback"
-    assert result["semantic_understanding_complete"] is True
+    assert result["status"] == "degraded_local_evidence"
     assert "503" in result["primary_provider_error"]
