@@ -38,7 +38,7 @@ def _subtitle_filter(path: Path) -> str:
         f"subtitles='{value}':force_style="
         "'FontName=Arial,FontSize=18,Bold=1,PrimaryColour=&H00FFFFFF,"
         "OutlineColour=&H00101010,BorderStyle=1,Outline=3,Shadow=0,"
-        "Alignment=2,MarginV=150'"
+        "Alignment=2,MarginV=260,MarginL=90,MarginR=90'"
     )
 
 
@@ -72,8 +72,8 @@ def render_vertical_video(
             raise ValueError(f"Segment {index} has no approved video asset_path.")
         source = _inside(job_dir, str(asset_value))
         duration = float(shot.get("duration_seconds") or 0)
-        if not 0.25 <= duration <= 60:
-            raise ValueError(f"Segment {index} duration must be between 0.25 and 60 seconds.")
+        if not 0.25 <= duration <= 600:
+            raise ValueError(f"Segment {index} duration must be between 0.25 and 600 seconds.")
         output = work / f"part_{index:03d}.mp4"
         _run([
             ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(source),
@@ -141,11 +141,11 @@ def render_vertical_video(
         mix_labels = []
         input_index = 1
         if voiceover_path:
-            filters.append(f"[{input_index}:a]aresample=48000,volume=1.0[vo]")
+            filters.append(f"[{input_index}:a]aresample=48000,volume=1.0,apad[vo]")
             mix_labels.append("[vo]")
             input_index += 1
         if music_path:
-            filters.append(f"[{input_index}:a]aresample=48000,volume=0.12[music]")
+            filters.append(f"[{input_index}:a]aresample=48000,volume=0.12,apad[music]")
             mix_labels.append("[music]")
             input_index += 1
         for label, start, gain in labels:
@@ -159,7 +159,7 @@ def render_vertical_video(
             joined = "".join(mix_labels)
             filters.append(f"{joined}amix=inputs={len(mix_labels)}:duration=first:dropout_transition=2,alimiter=limit=0.95[aout]")
         args += ["-filter_complex", ";".join(filters), "-map", "0:v:0", "-map", "[aout]",
-                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
+                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{elapsed:.3f}",
                  "-movflags", "+faststart", str(final)]
         _run(args)
     else:
