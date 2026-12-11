@@ -75,10 +75,17 @@ def render_vertical_video(
         if not 0.25 <= duration <= 600:
             raise ValueError(f"Segment {index} duration must be between 0.25 and 600 seconds.")
         output = work / f"part_{index:03d}.mp4"
+        source_start = max(0.0, float(shot.get("source_start_seconds") or 0))
+        pause = max(0.0, min(3.0, float(shot.get("pause_seconds") or 0)))
+        active_duration = max(0.25, duration - pause)
+        filters = []
+        if pause > 0:
+            filters.append(f"tpad=stop_mode=clone:stop_duration={pause:.3f}")
+        filters.append("scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black,fps=30,setsar=1,format=yuv420p")
         _run([
-            ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(source),
-            "-t", f"{duration:.3f}", "-an", "-vf",
-            "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black,fps=30,setsar=1,format=yuv420p",
+            ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+            "-ss", f"{source_start:.3f}", "-i", str(source),
+            "-t", f"{duration:.3f}", "-an", "-vf", ",".join(filters),
             "-c:v", "libx264", "-preset", "medium", "-crf", "20",
             "-movflags", "+faststart", str(output),
         ])
@@ -109,7 +116,8 @@ def render_vertical_video(
             )
         manifest.append({
             "segment": index, "source": str(source.relative_to(job_dir)),
-            "duration_seconds": duration, "caption": caption,
+            "duration_seconds": duration, "source_start_seconds": source_start,
+            "pause_seconds": pause, "caption": caption,
             "caption_start_seconds": cap_start, "caption_end_seconds": cap_end,
             "caption_status": "queued_for_burn_in" if caption else "none",
         })
