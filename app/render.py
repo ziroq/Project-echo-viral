@@ -23,20 +23,39 @@ def _inside(root: Path, relative: str) -> Path:
     return candidate
 
 
+def _srt_time(seconds: float) -> str:
+    ms = max(0, int(round(seconds * 1000)))
+    hours, rem = divmod(ms, 3_600_000)
+    minutes, rem = divmod(rem, 60_000)
+    secs, millis = divmod(rem, 1000)
+    return f"{hours:02}:{minutes:02}:{secs:02},{millis:03}"
+
+
+def _subtitle_filter(path: Path) -> str:
+    # FFmpeg filter option escaping for POSIX paths.
+    value = str(path.resolve()).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+    return (
+        f"subtitles='{value}':force_style="
+        "'FontName=Arial,FontSize=18,Bold=1,PrimaryColour=&H00FFFFFF,"
+        "OutlineColour=&H00101010,BorderStyle=1,Outline=3,Shadow=0,"
+        "Alignment=2,MarginV=150'"
+    )
+
+
 def render_vertical_video(
     job_dir: Path,
     edit_decision_list: list[dict[str, Any]],
     output_name: str = "echo_viral_final.mp4",
     voiceover_path: str | None = None,
     music_path: str | None = None,
+    sound_effects: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Render supplied, permission-cleared video assets into a 9:16 MP4."""
+    """Render approved footage with timed captions, narration, music and timed SFX."""
     if not edit_decision_list:
         raise ValueError("No edit decision list segments were supplied.")
     if Path(output_name).name != output_name or not output_name.lower().endswith(".mp4"):
         raise ValueError("Output name must be a simple MP4 filename.")
-    ffmpeg = shutil.which("ffmpeg")
-    ffprobe = shutil.which("ffprobe")
+    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
         raise RuntimeError("FFmpeg and FFprobe are required.")
 
@@ -44,6 +63,9 @@ def render_vertical_video(
     work.mkdir(parents=True, exist_ok=True)
     rendered_parts: list[Path] = []
     manifest: list[dict[str, Any]] = []
+    subtitles: list[str] = []
+    elapsed = 0.0
+
     for index, shot in enumerate(edit_decision_list, start=1):
         asset_value = shot.get("asset_path")
         if not asset_value:
@@ -53,61 +75,99 @@ def render_vertical_video(
         if not 0.25 <= duration <= 60:
             raise ValueError(f"Segment {index} duration must be between 0.25 and 60 seconds.")
         output = work / f"part_{index:03d}.mp4"
-        caption = str(shot.get("caption") or "").strip()
-        args = [
-            ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
-            "-i", str(source), "-t", f"{duration:.3f}",
-            "-an", "-vf",
+        _run([
+            ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(source),
+            "-t", f"{duration:.3f}", "-an", "-vf",
             "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1,format=yuv420p",
             "-c:v", "libx264", "-preset", "medium", "-crf", "20",
             "-movflags", "+faststart", str(output),
-        ]
-        _run(args)
+        ])
         rendered_parts.append(output)
+        caption = str(shot.get("caption") or "").strip()
+        cap_start = max(0.0, min(duration, float(shot.get("caption_start_seconds") or 0)))
+        cap_end = max(cap_start, min(duration, float(shot.get("caption_end_seconds") or duration)))
+        if caption and cap_end > cap_start:
+            # SRT text is escaped conservatively; newlines are retained as separate lines.
+            safe_caption = caption.replace("-->", "—>").replace("\\", "")
+            subtitles.append(
+                f"{len(subtitles)+1}\\n{_srt_time(elapsed+cap_start)} --> "
+                f"{_srt_time(elapsed+cap_end)}\\n{safe_caption}\\n"
+            )
         manifest.append({
             "segment": index, "source": str(source.relative_to(job_dir)),
             "duration_seconds": duration, "caption": caption,
-            "caption_status": "not_burned_in; requires final caption timing pass" if caption else "none",
+            "caption_start_seconds": cap_start, "caption_end_seconds": cap_end,
+            "caption_status": "queued_for_burn_in" if caption else "none",
         })
+        elapsed += duration
 
     concat_file = work / "concat.txt"
-    concat_file.write_text(
-        "".join(f"file '{p.as_posix()}'\n" for p in rendered_parts),
-        encoding="utf-8",
-    )
+    concat_file.write_text("".join(f"file '{p.as_posix()}'\\n" for p in rendered_parts), encoding="utf-8")
     silent = work / "picture_only.mp4"
-    _run([
-        ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
-        "-f", "concat", "-safe", "0", "-i", str(concat_file),
-        "-c", "copy", str(silent),
-    ])
-    final = job_dir / output_name
-    audio_inputs: list[str] = []
+    _run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "concat",
+          "-safe", "0", "-i", str(concat_file), "-c", "copy", str(silent)])
+
+    caption_file = None
+    picture = silent
+    if subtitles:
+        caption_file = work / "captions.srt"
+        caption_file.write_text("\\n".join(subtitles), encoding="utf-8")
+        picture = work / "captioned.mp4"
+        _run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(silent),
+              "-vf", _subtitle_filter(caption_file), "-c:v", "libx264", "-preset", "medium",
+              "-crf", "20", "-pix_fmt", "yuv420p", "-an", str(picture)])
+
+    inputs: list[Path] = []
+    labels: list[tuple[str, float, float]] = []
     if voiceover_path:
-        audio_inputs.extend(["-i", str(_inside(job_dir, voiceover_path))])
+        inputs.append(_inside(job_dir, voiceover_path))
     if music_path:
-        audio_inputs.extend(["-i", str(_inside(job_dir, music_path))])
-    if audio_inputs:
-        args = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(silent), *audio_inputs]
-        if voiceover_path and music_path:
-            args += [
-                "-filter_complex",
-                "[1:a]aresample=48000,volume=1.0[vo];[2:a]aresample=48000,volume=0.16[music];[vo][music]amix=inputs=2:duration=first:dropout_transition=2[a]",
-                "-map", "0:v:0", "-map", "[a]",
-            ]
-        elif voiceover_path:
-            args += ["-map", "0:v:0", "-map", "1:a:0"]
+        inputs.append(_inside(job_dir, music_path))
+    for cue in sound_effects or []:
+        asset = cue.get("asset_path")
+        if not asset:
+            continue
+        start = max(0.0, float(cue.get("start_seconds") or 0))
+        gain = max(0.0, min(0.8, float(cue.get("gain") or 0.15)))
+        inputs.append(_inside(job_dir, str(asset)))
+        labels.append((f"sfx{len(labels)}", start, gain))
+
+    final = job_dir / output_name
+    if inputs:
+        args = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(picture)]
+        for p in inputs:
+            args += ["-i", str(p)]
+        filters = []
+        mix_labels = []
+        input_index = 1
+        if voiceover_path:
+            filters.append(f"[{input_index}:a]aresample=48000,volume=1.0[vo]")
+            mix_labels.append("[vo]")
+            input_index += 1
+        if music_path:
+            filters.append(f"[{input_index}:a]aresample=48000,volume=0.12[music]")
+            mix_labels.append("[music]")
+            input_index += 1
+        for label, start, gain in labels:
+            delay = int(start * 1000)
+            filters.append(f"[{input_index}:a]aresample=48000,volume={gain:.3f},adelay={delay}|{delay}[{label}]")
+            mix_labels.append(f"[{label}]")
+            input_index += 1
+        if len(mix_labels) == 1:
+            filters.append(f"{mix_labels[0]}anull[aout]")
         else:
-            args += ["-map", "0:v:0", "-map", "1:a:0", "-af", "volume=0.16"]
-        args += ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(final)]
+            joined = "".join(mix_labels)
+            filters.append(f"{joined}amix=inputs={len(mix_labels)}:duration=first:dropout_transition=2,alimiter=limit=0.95[aout]")
+        args += ["-filter_complex", ";".join(filters), "-map", "0:v:0", "-map", "[aout]",
+                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
+                 "-movflags", "+faststart", str(final)]
         _run(args)
     else:
-        shutil.copy2(silent, final)
+        shutil.copy2(picture, final)
 
     probe = subprocess.run(
         [ffprobe, "-v", "error", "-show_entries", "format=duration,size:stream=codec_type,width,height",
-         "-of", "json", str(final)],
-        capture_output=True, text=True, timeout=60,
+         "-of", "json", str(final)], capture_output=True, text=True, timeout=60,
     )
     if probe.returncode:
         raise RuntimeError("Final MP4 failed FFprobe validation.")
@@ -122,17 +182,16 @@ def render_vertical_video(
         "size_bytes": int(media.get("format", {}).get("size") or 0),
         "resolution": "1080x1920",
         "fps": 30,
-        "audio_present": bool(audio_inputs),
+        "audio_present": bool(inputs),
+        "sound_effect_count": len(labels),
+        "captions_burned_in": bool(subtitles),
         "segments": manifest,
         "quality_gates": {
-            "ffprobe_valid": True,
-            "vertical_resolution_valid": True,
-            "caption_timing_reviewed": False,
-            "full_playback_reviewed": False,
-            "rights_reviewed": False,
-            "publishable": False,
+            "ffprobe_valid": True, "vertical_resolution_valid": True,
+            "caption_timing_reviewed": False, "full_playback_reviewed": False,
+            "rights_reviewed": False, "publishable": False,
         },
-        "warning": "This renderer assembles supplied footage; it does not create missing product footage, verify claims, synthesize narration, or certify publication readiness.",
+        "warning": "Rendering only assembles supplied, permission-cleared footage and licensed audio. Human playback and rights review are still required.",
     }
     (job_dir / "render_manifest.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result
