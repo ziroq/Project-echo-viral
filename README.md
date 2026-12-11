@@ -9,7 +9,7 @@ Reference-video intelligence → original e-commerce video production.
 - Timestamped frame sampling and audio extraction.
 - Optional local speech-to-text with segment and word timestamps.
 - Time-coded reference timeline aligning scenes, frames and dialogue.
-- Structured JSON report, time-coded reference timeline and six-beat timed e-commerce storyboard with shot directions and evidence gates.
+- Structured JSON report, time-coded reference timeline, source-paced escalation map, and timed e-commerce storyboard with shot directions and evidence gates.
 
 ## Run
 Requires Python 3.11+, FFmpeg and FFprobe.
@@ -25,7 +25,7 @@ Open http://localhost:8000.
 1. Upload the reference video to Google Drive.
 2. Open Share → General access → Anyone with the link → Viewer.
 3. Copy the link and paste it into Echo Viral's Google Drive link field.
-4. Enter the new e-commerce video title and run analysis.
+4. Enter the original title and recreated title, then run analysis. Store/product URLs are not operator inputs; automatic store discovery is a later production stage.
 
 Only public Drive file links are supported. Private links and folders are not. The server downloads the file into its job storage and enforces the configured size and duration limits. Ensure adequate server disk space.
 
@@ -40,6 +40,6 @@ Set `ECHO_TRANSCRIPTION=local` before starting the server. Optional settings: `E
 - `POST /api/jobs/analyse` multipart fields: `reference_url` OR `video`, plus `new_title` and optional `reference_title`
 - `GET /api/jobs/{job_id}`
 
-The time-coded reference timeline aligns measurable scene candidates, sampled frames and overlapping transcript segments. The storyboard creates timed creative beats, production inputs and factual/rights quality gates. It does not yet semantically understand what appears in frames, identify music or verify store claims. Those are later stages. It never invents website facts, prices, metrics or genuine reactions.
+The time-coded reference timeline aligns measurable scene candidates, sampled frames and overlapping transcript segments. The escalation mapper divides the detected source chronology into ordered stages without claiming to understand their meaning. The storyboard creates timed creative beats and factual/rights quality gates. Semantic escalation analysis and automatic store discovery are not yet implemented. It does not yet semantically understand what appears in frames, identify music or verify store claims. Those are later stages. It never invents website facts, prices, metrics or genuine reactions.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
