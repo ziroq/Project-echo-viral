@@ -195,6 +195,23 @@ async def make_voice(text: str, target: Path) -> None:
     await communicate.save(str(target))
 
 
+def synth_music(job: Path, duration: float) -> Path:
+    """Create an original, low-level instrumental bed; no third-party music asset."""
+    folder = job / "audio"
+    folder.mkdir(exist_ok=True)
+    target = folder / "original_music_bed.wav"
+    source = (
+        "aevalsrc=0.012*sin(2*PI*110*t)+0.008*sin(2*PI*164.81*t)+"
+        "0.006*sin(2*PI*220*t)+0.003*sin(2*PI*330*t):s=48000:d="
+        + f"{duration:.3f}"
+    )
+    command(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+             "-i", source, "-af", "afade=t=in:d=2,afade=t=out:st="
+             + f"{max(0.0, duration-4):.3f}:d=4,alimiter=limit=0.8",
+             "-c:a", "pcm_s16le", str(target)], 180)
+    return target
+
+
 def build_script(title: str, captures: list[dict]) -> tuple[str, list[dict]]:
     lines = [
         "A checkout can look effortless on the product page. The real test starts when you try to move forward.",
@@ -359,8 +376,13 @@ def main() -> int:
         if highlight:
             caption_parts.append("LOOK HERE: " + highlight)
         caption = "\\n".join(x for x in caption_parts if x)
+        timed_captions = [str(scene.get("headline") or "").strip()]
+        timed_captions.extend(str(x).strip() for x in scene.get("caption_lines", []) if str(x).strip())
+        if highlight:
+            timed_captions.append("LOOK HERE: " + highlight)
         edl.append({"asset_path": str(asset.relative_to(job)), "duration_seconds": duration,
-            "caption": caption, "caption_start_seconds": 0.0, "caption_end_seconds": duration,
+            "caption": caption, "caption_lines": timed_captions,
+            "caption_start_seconds": 0.0, "caption_end_seconds": duration,
             "source_mechanic": scene.get("source_mechanic"), "visual_sequence": scene.get("visual_sequence"),
             "pause_seconds": scene.get("pause_seconds"), "transition": scene.get("transition"),
             "sfx": scene.get("sfx"), "music_energy": scene.get("music_energy")})
@@ -378,9 +400,13 @@ def main() -> int:
                 "start_seconds": cursor + min(0.4, float(scene["duration_seconds"])/4),
                 "gain": 0.10 if scene.get("sfx") in ("tick","comic") else 0.16})
         cursor += float(scene["duration_seconds"])
-    music = None
+    voice_media = json.loads(command(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(voice)], 60))
+    voice_seconds = float(voice_media.get("format", {}).get("duration") or 0)
+    if voice_seconds < planned_duration * 0.92:
+        raise RuntimeError(f"Voiceover is only {voice_seconds:.1f}s for a {planned_duration:.1f}s video; refusing to pad the rest with silence.")
+    music = synth_music(job, planned_duration)
     render = render_vertical_video(job, edl, voiceover_path=str(voice.relative_to(job)),
-        music_path=music, sound_effects=cues)
+        music_path=str(music.relative_to(job)), sound_effects=cues)
     report["render"] = render
     if not MIN_OUTPUT_SECONDS <= float(render.get("duration_seconds") or 0) <= MAX_OUTPUT_SECONDS:
         raise RuntimeError(f"Rendered duration outside required 10–15 minute range: {render.get('duration_seconds')}s.")
