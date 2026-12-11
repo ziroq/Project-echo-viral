@@ -2,40 +2,44 @@
 
 Reference-video intelligence → original e-commerce video production.
 
-## Implemented foundation
+## Implemented
 - FastAPI web interface and JSON API.
-- Reference-video upload and new-title input.
-- FFprobe metadata inspection.
-- FFmpeg scene-change candidate detection.
+- Reference-video intake by direct upload or public Google Drive sharing link.
+- FFprobe metadata and FFmpeg scene-change candidate detection.
 - Timestamped frame sampling and audio extraction.
-- Optional local speech-to-text with timestamped segments and words.
-- Structured JSON report and dynamic e-commerce adaptation scaffold.
+- Optional local speech-to-text with segment and word timestamps.
+- Time-coded reference timeline aligning scenes, frames and dialogue.
+- Structured JSON report and evidence-aware adaptation scaffold.
 
 ## Run
-Requires Python 3.11+, FFmpeg and FFprobe on PATH.
+Requires Python 3.11+, FFmpeg and FFprobe.
 ```bash
 python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
+pip install -r requirements-drive.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 Open http://localhost:8000.
 
+## Use a Google Drive video link
+1. Upload the reference video to Google Drive.
+2. Open Share → General access → Anyone with the link → Viewer.
+3. Copy the link and paste it into Echo Viral's Google Drive link field.
+4. Enter the new e-commerce video title and run analysis.
+
+Only public Drive file links are supported. Private links and folders are not. The server downloads the file into its job storage and enforces the configured size and duration limits. Ensure adequate server disk space.
+
 ## Optional speech transcription
-The default is OFF so the basic app does not download a large speech model.
 ```bash
 pip install -r requirements-transcription.txt
 ```
-Set `ECHO_TRANSCRIPTION=local` in the environment before starting the server. Optional settings: `ECHO_WHISPER_MODEL=base`, `ECHO_WHISPER_DEVICE=cpu`, `ECHO_WHISPER_COMPUTE_TYPE=int8`. The first run downloads the model. CPU/RAM use and processing time depend on model size. Transcripts are machine-generated and must be reviewed.
+Set `ECHO_TRANSCRIPTION=local` before starting the server. Optional settings: `ECHO_WHISPER_MODEL=base`, `ECHO_WHISPER_DEVICE=cpu`, `ECHO_WHISPER_COMPUTE_TYPE=int8`. The first run downloads the model. Transcripts are machine-generated and require review.
 
 ## API
 - `GET /health`
-- `POST /api/jobs/analyse` multipart fields: `video`, `new_title`, optional `reference_title`
+- `POST /api/jobs/analyse` multipart fields: `reference_url` OR `video`, plus `new_title` and optional `reference_title`
 - `GET /api/jobs/{job_id}`
 
-A title alone cannot reveal dialogue, editing, scenes or reactions. This build performs measurable media forensics and optional speech transcription; semantic video understanding, real-store research, full storyboard and rendering are later stages. It never invents website facts, prices, metrics or genuine reactions.
+The time-coded reference timeline aligns measurable scene candidates, sampled frames and overlapping transcript segments. It does not yet semantically understand what appears in frames, identify music or verify store claims. Those are later stages. It never invents website facts, prices, metrics or genuine reactions.
 
-Only process source media you have permission to use. Learn general storytelling mechanics, not distinctive dialogue or creator identity. Respect website terms and privacy; no automated purchases, personal-data submissions or access-control bypass.
-
-See docs/ARCHITECTURE.md.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
