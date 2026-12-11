@@ -78,7 +78,7 @@ def render_vertical_video(
         _run([
             ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(source),
             "-t", f"{duration:.3f}", "-an", "-vf",
-            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1,format=yuv420p",
+            "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black,fps=30,setsar=1,format=yuv420p",
             "-c:v", "libx264", "-preset", "medium", "-crf", "20",
             "-movflags", "+faststart", str(output),
         ])
