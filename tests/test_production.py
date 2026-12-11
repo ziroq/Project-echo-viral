@@ -32,7 +32,7 @@ def test_production_package_follows_actual_stage_count():
     result = build_production_package(
         "Checkout challenge", semantic, {}, {"candidates": [{"domain": "shop.example"}]}, 40
     )
-    assert result["status"] == "edit_decision_list_ready_assets_and_claims_pending"
+    assert result["status"] == "retention_script_and_edit_decision_list_ready_evidence_and_assets_pending"
     assert result["source_escalation_stage_count"] == 2
     assert len(result["edit_decision_list"]) == 2
     assert result["publishable"] is False
