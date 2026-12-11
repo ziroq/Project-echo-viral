@@ -110,16 +110,16 @@ Required JSON shape:
   "opening_hook_mechanism": "describe with exact timestamps and visual/audio evidence",
   "ending_payoff_mechanism": "describe with exact timestamps and visual/audio evidence",
   "retention_mechanics": [
-   {"start_seconds": 0.0, "end_seconds": 3.0, "device": "specific hook mechanism", "evidence_scene_numbers": [], "confidence": "high/medium/low"}
+   {{"start_seconds": 0.0, "end_seconds": 3.0, "device": "specific hook mechanism", "evidence_scene_numbers": [], "confidence": "high/medium/low"}}
   ],
   "curiosity_gaps_and_payoffs": [
-   {"question_created": "paraphrase", "created_at_seconds": 0.0, "payoff_at_seconds": 10.0, "payoff_description": "observed resolution or unresolved", "evidence_scene_numbers": []}
+   {{"question_created": "paraphrase", "created_at_seconds": 0.0, "payoff_at_seconds": 10.0, "payoff_description": "observed resolution or unresolved", "evidence_scene_numbers": []}}
   ],
   "stakes_ladder": [
-   {"stage_number": 1, "what_is_at_stake": "relative descriptive stakes", "what_changes": "observable escalation", "scene_numbers": [], "timestamp_range": [0.0, 5.0]}
+   {{"stage_number": 1, "what_is_at_stake": "relative descriptive stakes", "what_changes": "observable escalation", "scene_numbers": [], "timestamp_range": [0.0, 5.0]}}
   ],
   "pattern_interrupts": [
-   {"timestamp_seconds": 0.0, "visual_or_audio_change": "observed", "story_purpose": "observed or uncertain", "scene_number": 1}
+   {{"timestamp_seconds": 0.0, "visual_or_audio_change": "observed", "story_purpose": "observed or uncertain", "scene_number": 1}}
   ],
   "quote_and_caption_analysis": {
    "short_spoken_hook_paraphrase": "paraphrase only; never reproduce dialogue",
@@ -127,7 +127,7 @@ Required JSON shape:
    "caption_density_and_timing": "observed or unknown"
   },
   "low_energy_intervals": [
-   {"start_seconds": 0.0, "end_seconds": 0.0, "reason": "observed or uncertain"}
+   {{"start_seconds": 0.0, "end_seconds": 0.0, "reason": "observed or uncertain"}}
   ]
  }},
  "uncertainties": []
