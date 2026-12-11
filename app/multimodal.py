@@ -7,6 +7,88 @@ from pathlib import Path
 from typing import Any
 
 
+
+def _analyse_with_fallback(video_path: Path, prompt: str) -> dict[str, Any]:
+    """OpenAI-compatible secondary vision provider using sampled video frames."""
+    import base64
+    import subprocess
+    import tempfile
+    import httpx
+
+    api_key = os.getenv("ECHO_FALLBACK_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError(
+            "Gemini failed and no secondary provider is configured. "
+            "Set ECHO_FALLBACK_API_KEY, ECHO_FALLBACK_BASE_URL and ECHO_FALLBACK_MODEL."
+        )
+    base_url = os.getenv(
+        "ECHO_FALLBACK_BASE_URL", "https://api.openai.com/v1"
+    ).rstrip("/")
+    model = os.getenv("ECHO_FALLBACK_MODEL", "gpt-4.1-mini")
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", str(video_path)],
+        capture_output=True, text=True, timeout=30, check=True,
+    )
+    duration = max(1.0, float(probe.stdout.strip()))
+    timestamps = sorted(set(
+        min(duration - 0.1, max(0.0, duration * fraction))
+        for fraction in (0.02, 0.12, 0.25, 0.40, 0.55, 0.70, 0.85, 0.97)
+    ))
+    content: list[dict[str, Any]] = [
+        {"type": "text", "text": (
+            prompt + "\n\nSECONDARY PROVIDER INSTRUCTIONS: Analyze these "
+            "timestamped sampled frames together with the supplied transcript "
+            "and scene-boundary metadata. State clearly that visual coverage "
+            "is sampled, not continuous. Do not claim to have heard audio "
+            "unless supported by the transcript. Return the requested JSON only."
+        )}
+    ]
+    with tempfile.TemporaryDirectory(prefix="echo-fallback-") as temp:
+        for index, stamp in enumerate(timestamps):
+            frame = Path(temp) / f"frame_{index:02d}.jpg"
+            subprocess.run(
+                ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                 "-ss", str(stamp), "-i", str(video_path), "-frames:v", "1",
+                 "-vf", "scale=768:-2", "-q:v", "5", str(frame)],
+                capture_output=True, timeout=45, check=True,
+            )
+            encoded = base64.b64encode(frame.read_bytes()).decode("ascii")
+            content.append({"type": "text", "text": f"Frame timestamp: {stamp:.2f}s"})
+            content.append({
+                "type": "image_url",
+                "image_url": {"url": f"data:image/jpeg;base64,{encoded}", "detail": "low"},
+            })
+        response = httpx.post(
+            f"{base_url}/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "model": model,
+                "temperature": 0.1,
+                "response_format": {"type": "json_object"},
+                "messages": [{"role": "user", "content": content}],
+            },
+            timeout=httpx.Timeout(240.0, connect=20.0),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        raw = payload["choices"][0]["message"]["content"]
+        if isinstance(raw, list):
+            raw = "".join(part.get("text", "") for part in raw if isinstance(part, dict))
+        data = json.loads(raw)
+    if not isinstance(data, dict) or not isinstance(data.get("scene_analysis"), list):
+        raise ValueError("Secondary provider returned invalid analysis JSON.")
+    data.update({
+        "status": "completed",
+        "provider": "openai_compatible_fallback",
+        "model": model,
+        "semantic_understanding_complete": True,
+        "visual_coverage": "sampled_frames",
+        "provenance": "Secondary vision model analysis of timestamped sampled frames and supplied transcript; not continuous video analysis.",
+    })
+    return data
+
+
 def analyse_video_semantics(
     video_path: Path,
     scenes: list[dict[str, Any]],
@@ -15,13 +97,6 @@ def analyse_video_semantics(
 ) -> dict[str, Any]:
     """Use Gemini video understanding when configured; never fabricate a fallback."""
     api_key = os.getenv("ECHO_GEMINI_API_KEY", "").strip()
-    if not api_key:
-        return {
-            "status": "disabled",
-            "provider": None,
-            "message": "Set ECHO_GEMINI_API_KEY on the server to enable full-video visual and audio understanding.",
-            "semantic_understanding_complete": False,
-        }
 
     try:
         from google import genai
@@ -221,13 +296,23 @@ __FRAME_TIMESTAMPS_JSON__
         data["provenance"] = "Cloud model interpretation of the uploaded video; review low-confidence observations before production."
         return data
     except Exception as exc:
-        return {
-            "status": "failed",
-            "provider": "google_gemini",
-            "model": model,
-            "message": str(exc)[:1200],
-            "semantic_understanding_complete": False,
-        }
+        gemini_error = f"{type(exc).__name__}: {str(exc)[:900]}"
+        try:
+            fallback = _analyse_with_fallback(video_path, prompt)
+            fallback["primary_provider_error"] = gemini_error
+            return fallback
+        except Exception as fallback_exc:
+            return {
+                "status": "failed",
+                "provider": "all_configured_providers_failed",
+                "model": model,
+                "message": (
+                    "Gemini failed: " + gemini_error +
+                    " | Secondary provider failed: " +
+                    f"{type(fallback_exc).__name__}: {str(fallback_exc)[:900]}"
+                ),
+                "semantic_understanding_complete": False,
+            }
     finally:
         if uploaded is not None and client is not None:
             try:
