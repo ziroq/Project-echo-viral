@@ -53,10 +53,22 @@ def probe(path: Path) -> dict:
     return {"duration_seconds": duration, "width": video.get("width"), "height": video.get("height")}
 
 
-def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dict]:
+def select_capture_candidates(candidates: list[dict], limit: int = 20) -> list[dict]:
+    """Select up to the requested bounded candidate count; never silently cap at eight."""
+    bounded_limit = max(1, min(int(limit), 20))
+    return candidates[:bounded_limit]
+
+
+def capture_sites(
+    candidates: list[dict],
+    job: Path,
+    limit: int = 20,
+    target_seconds: float = 660.0,
+) -> list[dict]:
     from playwright.sync_api import sync_playwright
     results = []
-    selected = candidates[:max(6, min(limit, 8))]
+    selected = select_capture_candidates(candidates, limit)
+    captured_seconds = 0.0
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
         for index, candidate in enumerate(selected, 1):
@@ -135,6 +147,23 @@ def capture_sites(candidates: list[dict], job: Path, limit: int = 2) -> list[dic
                 videos = list((domain_dir / "recordings").glob("*.webm")) if (domain_dir / "recordings").exists() else []
                 record["recordings"] = [str(v.relative_to(job)) for v in videos]
             results.append(record)
+            # Measure the actual finalized browser recording, then stop once a
+            # 60-second safety margin above the 10-minute minimum is secured.
+            for rel in record.get("recordings", []):
+                recording = job / rel
+                if recording.exists() and recording.stat().st_size > 50000:
+                    try:
+                        media = json.loads(command([
+                            "ffprobe", "-v", "error", "-show_entries",
+                            "format=duration", "-of", "json", str(recording)
+                        ], 60))
+                        captured_seconds += float(media.get("format", {}).get("duration") or 0)
+                    except Exception as exc:
+                        record.setdefault("capture_notes", []).append(
+                            f"Recording duration could not be verified: {str(exc)[:180]}"
+                        )
+            if captured_seconds >= target_seconds:
+                break
         browser.close()
     return results
 
@@ -228,7 +257,7 @@ def main() -> int:
     if report["analysis_mode"] == "degraded_local_evidence":
         report["mandatory_human_review"] = "Local fallback cannot interpret visual meaning, dialogue nuance, humor or retention. Review the reference manually before publishing."
 
-    research = discover_candidate_stores(args.new_title, limit=12)
+    research = discover_candidate_stores(args.new_title, limit=20)
     # Search APIs are external dependencies and can be rate-limited or blocked
     # on hosted runners. Keep a small, explicit fallback catalogue of established
     # public retail storefronts so the first production run can still gather
@@ -247,6 +276,14 @@ def main() -> int:
             ("walmart.com", "https://www.walmart.com/"),
             ("target.com", "https://www.target.com/"),
             ("apple.com", "https://www.apple.com/"),
+            ("amazon.com", "https://www.amazon.com/"),
+            ("bestbuy.com", "https://www.bestbuy.com/"),
+            ("wayfair.com", "https://www.wayfair.com/"),
+            ("hoka.com", "https://www.hoka.com/"),
+            ("underarmour.com", "https://www.underarmour.com/"),
+            ("uniqlo.com", "https://www.uniqlo.com/"),
+            ("sephora.com", "https://www.sephora.com/"),
+            ("crateandbarrel.com", "https://www.crateandbarrel.com/"),
         ]
         research["fallback_used"] = True
         research["fallback_reason"] = (
@@ -265,7 +302,7 @@ def main() -> int:
         research["candidate_count"] = len(research["candidates"])
         research["status"] = "fallback_seeds"
     report["store_discovery"] = research
-    captures = capture_sites(research["candidates"], job, limit=12)
+    captures = capture_sites(research["candidates"], job, limit=20, target_seconds=660.0)
     report["public_site_captures"] = captures
     script, evidence = build_script(args.new_title, captures)
     if len([s for s in captures if len(s.get("pages", [])) >= 2]) < 2:
