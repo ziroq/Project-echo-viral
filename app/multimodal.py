@@ -63,6 +63,18 @@ Use seconds from the beginning of the video. Never invent missing details.
 Required JSON shape:
 {{
  "video_summary": "brief factual summary",
+ "video_format": "challenge/documentary/tutorial/review/comparison/experiment/story/explainer/interview/product_demo/investigation/travel/reaction/unknown",
+ "format_confidence": "high/medium/low",
+ "content_structure": {
+  "core_promise": "what the video offers viewers",
+  "objective": "what the creator is trying to accomplish",
+  "rules_or_method": [],
+  "constraints": [],
+  "conflict_or_question": "central tension or question",
+  "value_delivered": [],
+  "resolution": "what is resolved or left open",
+  "audience_value_moments": []
+ },
  "scene_analysis": [
   {{
    "scene_number": 1, "start_seconds": 0.0, "end_seconds": 2.0,
@@ -120,6 +132,13 @@ Required JSON shape:
  }},
  "uncertainties": []
 }}
+
+Universal format analysis is mandatory:
+- Classify the actual video format from its content, not its title.
+- Extract the creator objective, rules/method, constraints, central question, useful information and resolution.
+- Identify concrete audience-value moments: demonstrations, explanations, discoveries, comparisons or answers.
+- Preserve the source genre. Do not force a challenge, product review or ecommerce template onto a tutorial, interview, documentary or unrelated format.
+- Clearly separate observed facts, inference and unknowns.
 
 Retention analysis is a core requirement, not an optional summary:
 - Identify the actual opening hook, why it creates a question, and the exact evidence/timestamps.
