@@ -4,6 +4,7 @@ from typing import Any
 
 from app.retention import build_retention_script
 from app.sound_design import build_sound_design_plan
+from app.universal_story import build_universal_story_plan
 
 
 def build_production_package(
@@ -26,6 +27,7 @@ def build_production_package(
             "target_duration_seconds": duration,
             "edit_decision_list": [],
             "retention_script": build_retention_script(title, semantic, []),
+            "universal_story_plan": build_universal_story_plan(semantic, []),
             "required_before_render": ["Complete Gemini full-video semantic analysis and human-review scene timestamps."],
             "publishable": False,
         }
@@ -47,12 +49,13 @@ def build_production_package(
             "reference_change": stage.get("what_changes"),
             "reference_escalation_reason": stage.get("why_it_escalates"),
             "reference_evidence_scene_numbers": stage.get("visual_evidence_scene_numbers", []),
-            "adaptation_visual": "Show a real candidate store/product page or permission-cleared screen recording; use a distinct close-up, scroll, tap or comparison shot.",
+            "adaptation_visual": "Choose a real, relevant visual demonstration for this video format; for the first checkout comparison, use genuine store pages and permission-cleared screen recordings. Never substitute a mock website for a real-world claim.",
             "store_candidates": candidates[:3],
             "voiceover": None, "caption": None, "asset_path": None,
             "status": "awaiting_verified_store_evidence_and_media",
         })
     retention = build_retention_script(title, semantic, usable_stages, verified_evidence)
+    universal_story = build_universal_story_plan(semantic, usable_stages)
     sound_design = build_sound_design_plan(retention.get("beats", []), duration)
     required = [
         "Human-review Gemini scene descriptions, escalation order and low-confidence observations.",
@@ -72,6 +75,8 @@ def build_production_package(
         "source_escalation_stage_count": len(usable_stages),
         "edit_decision_list": edl,
         "retention_script": retention,
+        "universal_story_plan": universal_story,
+        "detected_video_format": universal_story.get("format", {}),
         "sound_design": sound_design,
         "pacing": {
             "basis": "Gemini-detected source escalation stage count and order",
