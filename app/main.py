@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse
+from app.transcription import transcribe_audio
 
 DATA = Path(os.getenv("ECHO_DATA_DIR", "./data")).resolve()
 JOBS = DATA / "jobs"
@@ -13,7 +14,7 @@ MAX_SECONDS = int(os.getenv("MAX_VIDEO_SECONDS", "7200"))
 FRAME_STEP = max(1.0, float(os.getenv("FRAME_SAMPLE_SECONDS", "3")))
 SCENE_THRESHOLD = min(.95, max(.05, float(os.getenv("SCENE_THRESHOLD", ".32"))))
 EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
-app = FastAPI(title="Echo Viral", version="0.2.0")
+app = FastAPI(title="Echo Viral", version="0.3.0")
 
 def binary(name: str) -> str:
     found = shutil.which(name)
@@ -67,11 +68,15 @@ def analyse(path: Path, job_dir: Path, job_id: str, ref_title: str, new_title: s
             frames.append({"timestamp_seconds": round(t,3), "file": str(target.relative_to(job_dir))})
         t += FRAME_STEP; n += 1
     audio_file = None
+    transcript = {"status": "no_audio_stream", "provider": None, "language": None, "segments": [],
+                  "message": "The reference video has no audio stream."}
     if media["audio_present"]:
+
         audio = job_dir / "reference_audio.wav"
         run([binary("ffmpeg"), "-y", "-hide_banner", "-loglevel", "error", "-i", str(path),
              "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(audio)])
         audio_file = audio.name
+        transcript = transcribe_audio(audio)
     lengths = [s["duration_seconds"] for s in scenes]
     templates = [
       ("Hook","Open with the strongest promise or curiosity gap.","Show a compelling real e-commerce experience immediately."),
@@ -88,12 +93,12 @@ def analyse(path: Path, job_dir: Path, job_id: str, ref_title: str, new_title: s
                "Capture genuine reactions; never script a reaction and label it real.",
                "Transfer high-level storytelling functions, not distinctive dialogue or signature phrasing."]}
     report = {"job_id":job_id,"status":"completed","reference_title":ref_title,"new_title":new_title,
-      "media":media,"scenes":scenes,"frames":frames,"audio_file":audio_file,
+      "media":media,"scenes":scenes,"frames":frames,"audio_file":audio_file,"transcript":transcript,
       "blueprint":{"duration_seconds":media["duration_seconds"],"scene_count_detected":len(scenes),
         "average_scene_seconds":round(sum(lengths)/len(lengths),3) if lengths else None,
         "shortest_scene_seconds":min(lengths) if lengths else None,"longest_scene_seconds":max(lengths) if lengths else None,
         "scene_detection_note":"Algorithmic visual-change candidates; semantic meaning and transitions require review."},
-      "adaptation":adaptation,"limitations":["No transcript or dialogue understanding in this build.",
+      "adaptation":adaptation,"limitations":["Transcription is optional and disabled by default; when enabled, machine transcripts require human review.",
         "No emotions, reaction, music identity, overlays or creator intent inferred.",
         "Scene cuts do not prove retention or virality.","Real websites and all claims require a separate evidence-backed research stage."]}
     (job_dir/"report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
@@ -104,7 +109,7 @@ def home() -> str:
     return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Echo Viral</title><style>*{box-sizing:border-box}body{margin:0;background:#080d17;color:#edf4ff;font:16px system-ui}main{max-width:850px;margin:5vh auto;padding:20px}.panel{background:#111b2b;border:1px solid #293950;border-radius:18px;padding:26px}h1{font-size:40px;margin:0}p{color:#adbed3;line-height:1.55}label{display:block;margin:18px 0 7px}input{width:100%;padding:13px;border:1px solid #34465e;border-radius:9px;background:#091321;color:white}button{margin-top:22px;padding:14px 22px;border:0;border-radius:9px;background:#00d8e8;color:#06141a;font-weight:800}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#070c14;padding:14px;border-radius:9px;max-height:480px;overflow:auto}</style></head><body><main><section class="panel"><h1>ECHO VIRAL</h1><p>Analyse actual reference footage, then build a distinct, evidence-led e-commerce adaptation.</p><form id="f"><label>Reference video</label><input type="file" name="video" accept="video/*" required><label>Original title (optional)</label><input name="reference_title"><label>New e-commerce video title</label><input name="new_title" required minlength="3" maxlength="240"><button id="b">RUN MEDIA ANALYSIS</button></form><p>Requires FFmpeg and FFprobe on the server. Upload only media you have permission to process.</p><pre id="o">Ready.</pre></section></main><script>const f=document.getElementById('f'),b=document.getElementById('b'),o=document.getElementById('o');f.onsubmit=async e=>{e.preventDefault();b.disabled=true;o.textContent='Uploading and analysing…';try{let r=await fetch('/api/jobs/analyse',{method:'POST',body:new FormData(f)}),d=await r.json();o.textContent=JSON.stringify(d,null,2);if(!r.ok)throw Error(d.detail||'Analysis failed')}catch(x){o.textContent='ERROR: '+x.message}finally{b.disabled=false}}</script></body></html>"""
 
 @app.get("/health")
-def health() -> dict[str,str]: return {"status":"ok","service":"echo-viral","version":"0.2.0"}
+def health() -> dict[str,str]: return {"status":"ok","service":"echo-viral","version":"0.3.0"}
 
 @app.post("/api/jobs/analyse")
 async def create_job(video: UploadFile = File(...), new_title: str = Form(...),
