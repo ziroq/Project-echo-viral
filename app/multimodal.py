@@ -59,18 +59,34 @@ def _analyse_with_fallback(video_path: Path, prompt: str) -> dict[str, Any]:
                 "type": "image_url",
                 "image_url": {"url": f"data:image/jpeg;base64,{encoded}", "detail": "low"},
             })
-        response = httpx.post(
-            f"{base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json={
-                "model": model,
-                "temperature": 0.1,
-                "response_format": {"type": "json_object"},
-                "messages": [{"role": "user", "content": content}],
-            },
-            timeout=httpx.Timeout(240.0, connect=20.0),
-        )
-        response.raise_for_status()
+        request_body = {
+            "model": model,
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"},
+            "messages": [{"role": "user", "content": content}],
+        }
+        last_error = None
+        for attempt, delay in enumerate((5, 10, 20, 30), start=1):
+            try:
+                response = httpx.post(
+                    f"{base_url}/chat/completions",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    json=request_body,
+                    timeout=httpx.Timeout(240.0, connect=20.0),
+                )
+                if response.status_code in (408, 429, 500, 502, 503, 504):
+                    response.raise_for_status()
+                response.raise_for_status()
+                break
+            except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as exc:
+                last_error = exc
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                retryable = status is None or status in (408, 429, 500, 502, 503, 504)
+                if not retryable or attempt == 4:
+                    raise
+                time.sleep(delay)
+        else:
+            raise RuntimeError(f"Secondary provider failed after retries: {last_error}")
         payload = response.json()
         raw = payload["choices"][0]["message"]["content"]
         if isinstance(raw, list):
@@ -97,17 +113,29 @@ def analyse_video_semantics(
 ) -> dict[str, Any]:
     """Use Gemini video understanding when configured; never fabricate a fallback."""
     api_key = os.getenv("ECHO_GEMINI_API_KEY", "").strip()
+    fallback_key = os.getenv("ECHO_FALLBACK_API_KEY", "").strip()
+
+    if not api_key and not fallback_key:
+        return {
+            "status": "disabled",
+            "provider": "none",
+            "message": "Configure ECHO_GEMINI_API_KEY or ECHO_FALLBACK_API_KEY.",
+            "semantic_understanding_complete": False,
+        }
 
     try:
         from google import genai
         from google.genai import types
     except ImportError as exc:
-        return {
-            "status": "dependency_missing",
-            "provider": "google_gemini",
-            "message": "Install requirements-multimodal.txt to enable Gemini analysis.",
-            "semantic_understanding_complete": False,
-        }
+        if not fallback_key:
+            return {
+                "status": "dependency_missing",
+                "provider": "google_gemini",
+                "message": "Install requirements-multimodal.txt or configure the secondary provider.",
+                "semantic_understanding_complete": False,
+            }
+        genai = None
+        types = None
 
     model = os.getenv("ECHO_GEMINI_MODEL", "gemini-3.5-flash-lite")
     fallback_prompt = (
@@ -122,6 +150,10 @@ def analyse_video_semantics(
     client = None
     uploaded = None
     try:
+        if not api_key:
+            raise RuntimeError("Gemini key is not configured; using secondary provider.")
+        if genai is None:
+            raise RuntimeError("Gemini SDK is unavailable; using secondary provider.")
         client = genai.Client(api_key=api_key)
         uploaded = client.files.upload(file=str(video_path))
         deadline = time.monotonic() + 300
