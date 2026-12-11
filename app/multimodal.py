@@ -169,14 +169,45 @@ __FRAME_TIMESTAMPS_JSON__
             .replace("__TRANSCRIPT_JSON__", json.dumps(transcript, ensure_ascii=False)[:30000])
             .replace("__FRAME_TIMESTAMPS_JSON__", json.dumps([f.get("timestamp_seconds") for f in frames], ensure_ascii=False))
         )
-        response = client.models.generate_content(
-            model=model,
-            contents=[uploaded, prompt],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.1,
-            ),
+        # Gemini can return transient 429/5xx overload responses even when the
+        # model name and API key are valid. Retry the same request with bounded
+        # exponential backoff before failing the production job.
+        generation_config = types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0.1,
         )
+        response = None
+        retry_delays = (8, 16, 32, 48, 60, 60)
+        last_error = None
+        for attempt, delay in enumerate(retry_delays, start=1):
+            try:
+                response = client.models.generate_content(
+                    model=model,
+                    contents=[uploaded, prompt],
+                    config=generation_config,
+                )
+                break
+            except Exception as exc:
+                last_error = exc
+                error_text = str(exc).lower()
+                transient = any(token in error_text for token in (
+                    "503", "unavailable", "high demand", "429",
+                    "resource_exhausted", "500", "502", "504",
+                    "internal server error", "temporarily unavailable",
+                ))
+                if not transient or attempt == len(retry_delays):
+                    raise
+                print(
+                    f"Gemini temporarily unavailable (attempt {attempt}/"
+                    f"{len(retry_delays)}); retrying in {delay}s.",
+                    flush=True,
+                )
+                time.sleep(delay)
+        if response is None:
+            raise RuntimeError(
+                "Gemini generation failed after transient-error retries: "
+                + str(last_error)
+            )
         raw = (response.text or "").strip()
         if raw.startswith("```"):
             raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
