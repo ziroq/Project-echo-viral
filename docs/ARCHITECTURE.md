@@ -15,15 +15,17 @@ No store/product URL fields. Store candidates are discovered from the recreated 
 4. Optionally transcribe speech locally.
 5. Optionally send the full reference video to Gemini for timestamped multimodal scene analysis.
 6. Build a reference timeline and evidence-labelled scene analysis.
-7. Build escalation stages from Gemini's observed escalation count and sequence; do not force six beats.
+7. Classify the actual video format and extract its objective, method, constraints, central question, resolution and audience-value moments.
+8. Build escalation stages from Gemini's observed escalation count and sequence; do not force six beats.
 8. Discover candidate e-commerce domains from public search results.
 9. Build an EDL aligned to source escalation stages and target video duration.
 10. Supply reviewed, permission-cleared product/store footage, voiceover and licensed/original music.
 11. Render 1080x1920 MP4 through the FFmpeg adapter.
-12. Perform caption timing, factual, rights and full-playback quality checks before publication.
+12. Generate a story spine that preserves the source format and requires each beat to deliver information, demonstration, progress or a meaningful reveal.
+13. Perform caption timing, factual, rights and full-playback quality checks before publication.
 
 ## Current implementation status
-- Media intake, FFprobe/FFmpeg analysis, Drive download, optional transcription, Gemini integration, source timeline, heuristic store discovery, source-paced EDL generation and a gated vertical render adapter exist.
+- Media intake, FFprobe/FFmpeg analysis, Drive download, optional transcription, Gemini integration, source timeline, heuristic store discovery, source-paced EDL generation, retention script, story-aware SFX cue sheet, universal format routing and a gated vertical render adapter exist.
 - Store discovery returns search-result leads only. It does not prove a store is reputable, its checkout is usable, or its prices/shipping/discounts are accurate.
 - The renderer assembles supplied video assets. It does not autonomously film stores/products, create authentic reactions, synthesize voiceover, burn timed captions, or certify that an export is publishable.
 - A complete post-ready video therefore requires real approved footage/assets and review. No fake checkout metrics, testimonials, customer reactions, prices or development costs are generated.
@@ -44,7 +46,17 @@ The search adapter derives queries from the recreated title and collects candida
 ## Edit decision list and rendering
 `app/production.py` builds the EDL using the source's actual analyzed escalation-stage count and order. Each segment requires a reviewed asset path and factual evidence. `app/render.py` creates a vertical 1080x1920, 30fps MP4 from supplied assets, with optional narration and background music. It rejects paths outside the job directory and validates the resulting MP4 with FFprobe.
 
-Captions are retained in the manifest for a separate timing/burn-in pass; they are not represented as completed. Full playback, rights and claim checks are still required.
+The renderer burns supplied timed captions and can mix narration, licensed background music and individually timed SFX. It does not generate those media assets. The sound-design module produces an editable cue sheet, not audio files. Full playback, rights and claim checks are still required.
 
 ## Evidence and rights
 Observed means directly visible/audible; transcribed means machine-generated and reviewable; inferred means interpretation; proposed means new creative direction; unverified means not publishable as fact. Transfer general pacing and escalation principles, not MrBeast's identity, distinctive dialogue, exact shots, signature graphics or music. Use only footage, audio and images with permission.
+
+
+## Universal format routing and viewer value
+The semantic analyzer classifies supported formats such as challenge, documentary, tutorial, review, comparison, experiment, story, explainer, interview, product demo, investigation, travel and reaction. Classification comes from analyzed content, not the title. `app/universal_story.py` preserves the detected format and source stage order. Every adaptation beat must teach, demonstrate, reveal or resolve something concrete; the system must not force every source into a challenge or ecommerce template.
+
+## Sound design
+`app/sound_design.py` creates a timed cue sheet for hook impacts, motivated transitions, progress ticks, tension pulses, comic stings and payoff hits. The cues require original or licensed sound files before rendering. Silence is used intentionally; sound effects are not placed continuously or randomly. The renderer mixes only supplied audio assets.
+
+## Real websites and sandbox testing
+Public websites are used for genuine audience value and factual demonstrations. Public observation is limited to ordinary low-rate page visits and visible evidence; no automated stress testing, form submission, purchases, account access or CAPTCHA bypass against third-party sites. Load and stress tests belong only on infrastructure the operator owns or has explicit written authorization to test, preferably a separate staging/sandbox deployment with controlled test data and strict rate/concurrency limits.
