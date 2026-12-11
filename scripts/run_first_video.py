@@ -25,6 +25,8 @@ from app.render import render_vertical_video
 
 MAX_BYTES = 1024 * 1024 * 1024
 MAX_REFERENCE_SECONDS = 7200
+MIN_OUTPUT_SECONDS = 600
+MAX_OUTPUT_SECONDS = 900
 CHECKPOINTS = [
     ("product_page", "Product page clarity"),
     ("cart_entry", "Cart entry and item summary"),
@@ -227,7 +229,7 @@ def main() -> int:
     report["store_discovery"] = research
     if not research.get("candidates"):
         raise RuntimeError("No candidate stores found. Search provider returned no candidates; rerun after connectivity is restored.")
-    captures = capture_sites(research["candidates"], job, limit=6)
+    captures = capture_sites(research["candidates"], job, limit=12)
     report["public_site_captures"] = captures
     script, evidence = build_script(args.new_title, captures)
     if len([s for s in captures if len(s.get("pages", [])) >= 2]) < 2:
@@ -246,21 +248,30 @@ def main() -> int:
                 video_assets.append(path)
     if not video_assets:
         raise RuntimeError("Browser capture produced no usable moving video recordings.")
-    edl = []
-    per = 60.0
-    for i, asset in enumerate(video_assets):
-        edl.append({
-            "asset_path": str(asset.relative_to(job)),
-            "duration_seconds": per,
-            "caption": "REAL PUBLIC STORE PAGE" if i % 2 == 0 else "OBSERVE THE ACTUAL INTERFACE",
-            "caption_start_seconds": 0.2, "caption_end_seconds": min(600.0, actual_seconds[i]) - 0.2,
-        })
     actual_seconds = []
     for asset in video_assets:
         media = json.loads(command(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(asset)], 60))
         actual_seconds.append(float(media.get("format", {}).get("duration") or 0))
-    if sum(actual_seconds) < 300:
-        raise RuntimeError(f"Only {sum(actual_seconds):.1f}s of genuine recorded footage was captured; minimum is 300s. Refusing to export a short or padded placeholder.")
+    if sum(actual_seconds) < MIN_OUTPUT_SECONDS:
+        raise RuntimeError(f"Only {sum(actual_seconds):.1f}s of genuine recorded footage was captured; minimum is {MIN_OUTPUT_SECONDS}s. Refusing to export a short or padded placeholder.")
+    edl = []
+    remaining = float(MAX_OUTPUT_SECONDS)
+    for i, (asset, available) in enumerate(zip(video_assets, actual_seconds)):
+        if remaining <= 0:
+            break
+        clip_duration = min(float(available), remaining)
+        if clip_duration < 1:
+            continue
+        edl.append({
+            "asset_path": str(asset.relative_to(job)),
+            "duration_seconds": clip_duration,
+            "caption": "REAL PUBLIC STORE PAGE" if i % 2 == 0 else "OBSERVE THE ACTUAL INTERFACE",
+            "caption_start_seconds": 0.2, "caption_end_seconds": max(0.2, clip_duration - 0.2),
+        })
+        remaining -= clip_duration
+    planned_duration = sum(float(item["duration_seconds"]) for item in edl)
+    if not MIN_OUTPUT_SECONDS <= planned_duration <= MAX_OUTPUT_SECONDS:
+        raise RuntimeError(f"Captured footage supports {planned_duration:.1f}s; required range is {MIN_OUTPUT_SECONDS}-{MAX_OUTPUT_SECONDS}s.")
     sfx = synth_sfx(job)
     cues = []
     for i, path in enumerate(sfx):
@@ -275,6 +286,8 @@ def main() -> int:
         music_path=music, sound_effects=cues,
     )
     report["render"] = render
+    if not MIN_OUTPUT_SECONDS <= float(render.get("duration_seconds") or 0) <= MAX_OUTPUT_SECONDS:
+        raise RuntimeError(f"Rendered duration outside required 10–15 minute range: {render.get('duration_seconds')}s.")
     report["status"] = "rendered"
     report["output_video"] = render["output_file"]
     report["publishable"] = False
