@@ -110,6 +110,15 @@ def analyse_video_semantics(
         }
 
     model = os.getenv("ECHO_GEMINI_MODEL", "gemini-3.5-flash-lite")
+    fallback_prompt = (
+        "Analyze this reference video for its format, structure, hook, escalation, "
+        "retention devices, editing, audience value and payoff. Return JSON with "
+        "video_summary, video_format, content_structure, scene_analysis (array), "
+        "escalation_analysis, editing_language and uncertainties. Paraphrase "
+        "dialogue; distinguish observations from inference; never invent facts. "
+        "Transcript: " + json.dumps(transcript, ensure_ascii=False)[:30000] +
+        " Scene metadata: " + json.dumps(scenes, ensure_ascii=False)[:12000]
+    )
     client = None
     uploaded = None
     try:
@@ -298,7 +307,9 @@ __FRAME_TIMESTAMPS_JSON__
     except Exception as exc:
         gemini_error = f"{type(exc).__name__}: {str(exc)[:900]}"
         try:
-            fallback = _analyse_with_fallback(video_path, prompt)
+            fallback = _analyse_with_fallback(
+                video_path, prompt if "prompt" in locals() else fallback_prompt
+            )
             fallback["primary_provider_error"] = gemini_error
             return fallback
         except Exception as fallback_exc:
