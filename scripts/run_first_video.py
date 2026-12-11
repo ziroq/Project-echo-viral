@@ -60,6 +60,40 @@ def select_capture_candidates(candidates: list[dict], limit: int = 20) -> list[d
     return candidates[:bounded_limit]
 
 
+def focus_visible_interface(page) -> None:
+    """Record purposeful UI focus: outline key controls and hover them for legible holds."""
+    page.add_style_tag(content="""
+      button, [role='button'], input, select, a[href] {
+        outline: 2px solid rgba(255,190,40,.72) !important;
+        outline-offset: 2px !important;
+      }
+      [class*='price'], [data-testid*='price'] {
+        background: rgba(255,220,80,.18) !important;
+        box-shadow: 0 0 0 3px rgba(255,190,40,.85) !important;
+      }
+    """)
+    selectors = ["button:visible", "[role='button']:visible", "a[href]:visible",
+                 "[class*='price']:visible", "[data-testid*='price']:visible"]
+    focused = 0
+    for selector in selectors:
+        locator = page.locator(selector)
+        count = min(locator.count(), 2)
+        for index in range(count):
+            try:
+                item = locator.nth(index)
+                item.scroll_into_view_if_needed(timeout=2500)
+                item.hover(timeout=2500)
+                page.wait_for_timeout(650)
+                focused += 1
+                if focused >= 5:
+                    break
+            except Exception:
+                continue
+        if focused >= 5:
+            break
+    page.wait_for_timeout(1200)
+
+
 def capture_sites(
     candidates: list[dict],
     job: Path,
@@ -93,7 +127,8 @@ def capture_sites(
             page = context.new_page()
             try:
                 response = page.goto(start_url, wait_until="domcontentloaded", timeout=35000)
-                page.wait_for_timeout(2500)
+                page.wait_for_timeout(1800)
+                focus_visible_interface(page)
                 for _ in range(45):
                     page.mouse.wheel(0, 420)
                     page.wait_for_timeout(1200)
@@ -122,7 +157,8 @@ def capture_sites(
                         continue
                     try:
                         response = page.goto(target, wait_until="domcontentloaded", timeout=30000)
-                        page.wait_for_timeout(2200)
+                        page.wait_for_timeout(1600)
+                        focus_visible_interface(page)
                         for _ in range(25):
                             page.mouse.wheel(0, 360)
                             page.wait_for_timeout(1200)
