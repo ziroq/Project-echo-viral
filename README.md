@@ -13,6 +13,8 @@ Reference-video intelligence → original e-commerce video production.
 - Structured JSON report, source-paced escalation map, and timed e-commerce storyboard with shot directions and evidence gates.
 - Optional DuckDuckGo-based public store discovery from the recreated title; candidates are leads, not verified checkout rankings.
 - Source-escalation-driven edit decision list (EDL) that follows Gemini's actual stage count rather than forcing six beats.
+- Retention-first script engine: original hook options, open-loop setup, checkpoint-by-checkpoint stakes progression, visual instructions, on-screen text, payoff, and explicit evidence gates.
+- Expanded reference analysis for hook mechanics, curiosity gaps and payoffs, full stakes ladder, pattern interrupts, caption functions, pacing and low-energy intervals. Dialogue is paraphrased, never copied.
 - Gated 9:16 FFmpeg render adapter for supplied, permission-cleared footage, optional voiceover and optional music.
 - Manual GitHub Actions workflow to verify the Gemini API key without printing or exposing it.
 
@@ -56,6 +58,8 @@ Set `ECHO_TRANSCRIPTION=local` before starting the server. Optional settings: `E
 - `POST /api/jobs/analyse` multipart fields: `reference_url` OR `video`, plus `new_title` and `reference_title`
 - `GET /api/jobs/{job_id}`
 
-The timeline aligns measurable scene candidates, sampled frames and overlapping transcript segments. The escalation mapper uses detected source chronology; Gemini can add semantic interpretation when enabled. Review confidence and uncertainties before production. Store discovery is implemented as a search-lead generator, not a checkout audit. The render adapter is available in `app/render.py` but requires reviewed EDL segments with real `asset_path` values. It assembles picture and optional audio; captions, factual verification, rights review and full-playback QC remain mandatory before publication. The system must not invent website facts, prices, metrics or genuine reactions.
+The timeline aligns measurable scene candidates, sampled frames and overlapping transcript segments. The escalation mapper uses detected source chronology; Gemini can add semantic interpretation when enabled. Review confidence and uncertainties before production. Store discovery is implemented as a search-lead generator, not a checkout audit. The retention plan is returned under `production_package.retention_script`. Its narration lines are proposed original voiceover, not source quotes or real-person testimonials. It follows the analyzed reference's actual escalation stage count and leaves the result unresolved until verified checkout evidence exists. Hook options are framing devices, not proof of a result. The expanded Gemini analysis asks for timestamped curiosity gaps, payoffs, pattern interrupts, stakes changes and low-energy intervals. It does not estimate or guarantee audience retention.
+
+The render adapter is available in `app/render.py` but requires reviewed EDL segments with real `asset_path` values. It assembles picture and optional audio; captions, factual verification, rights review and full-playback QC remain mandatory before publication. The system must not invent website facts, prices, metrics or genuine reactions.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
