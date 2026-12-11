@@ -10,6 +10,8 @@ from app.blueprint import build_reference_timeline
 from app.storyboard import build_adaptation_storyboard
 from app.escalation import build_escalation_plan
 from app.multimodal import analyse_video_semantics
+from app.research import discover_candidate_stores
+from app.production import build_production_package
 
 DATA = Path(os.getenv("ECHO_DATA_DIR", "./data")).resolve()
 JOBS = DATA / "jobs"
@@ -19,7 +21,7 @@ MAX_SECONDS = int(os.getenv("MAX_VIDEO_SECONDS", "7200"))
 FRAME_STEP = max(1.0, float(os.getenv("FRAME_SAMPLE_SECONDS", "3")))
 SCENE_THRESHOLD = min(.95, max(.05, float(os.getenv("SCENE_THRESHOLD", ".32"))))
 EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
-app = FastAPI(title="Echo Viral", version="0.5.0")
+app = FastAPI(title="Echo Viral", version="0.6.0")
 
 
 def binary(name: str) -> str:
@@ -122,11 +124,17 @@ def analyse(path: Path, job_dir: Path, job_id: str, ref_title: str, new_title: s
     semantic_analysis = analyse_video_semantics(path, scenes, frames, transcript)
     if semantic_analysis.get("status") == "completed":
         escalation = semantic_analysis.get("escalation_analysis", escalation)
+    store_research = discover_candidate_stores(new_title, limit=12)
+    production_package = build_production_package(
+        new_title, semantic_analysis, escalation, store_research, target_duration=60
+    )
     report = {
         "job_id": job_id, "status": "completed", "reference_title": ref_title, "new_title": new_title,
         "media": media, "scenes": scenes, "frames": frames, "audio_file": audio_file,
         "transcript": transcript, "reference_timeline": timeline,
         "semantic_analysis": semantic_analysis,
+        "store_research": store_research,
+        "production_package": production_package,
         "blueprint": {
             "duration_seconds": media["duration_seconds"], "scene_count_detected": len(scenes),
             "average_scene_seconds": round(sum(lengths) / len(lengths), 3) if lengths else None,
@@ -164,7 +172,7 @@ def home() -> str:
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": "echo-viral", "version": "0.5.0"}
+    return {"status": "ok", "service": "echo-viral", "version": "0.6.0"}
 
 
 @app.post("/api/jobs/analyse")
