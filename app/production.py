@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.retention import build_retention_script
+
 
 def build_production_package(
     title: str,
@@ -9,8 +11,9 @@ def build_production_package(
     escalation: dict[str, Any],
     research: dict[str, Any],
     target_duration: int = 60,
+    verified_evidence: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Convert analyzed reference and public research leads into a gated edit plan."""
+    """Build a source-paced EDL plus a retention-first original narration plan."""
     duration = max(20, min(int(target_duration), 180))
     scenes = semantic.get("scene_analysis", []) if semantic.get("semantic_understanding_complete") else []
     stages = semantic.get("escalation_analysis", {}).get("stages", []) if scenes else []
@@ -21,17 +24,15 @@ def build_production_package(
             "title": title,
             "target_duration_seconds": duration,
             "edit_decision_list": [],
+            "retention_script": build_retention_script(title, semantic, []),
             "required_before_render": ["Complete Gemini full-video semantic analysis and human-review scene timestamps."],
             "publishable": False,
         }
 
-    # Build beats from Gemini's actual source escalation count, not a fixed six-part template.
     usable_stages = [s for s in stages if isinstance(s, dict)]
     if not usable_stages:
-        usable_stages = [{"stage_number": 1, "start_seconds": 0, "end_seconds": duration, "what_changes": "Source progression requires review"}]
-    source_duration = max(
-        float(s.get("end_seconds") or 0) for s in scenes
-    ) or 1.0
+        usable_stages = [{"stage_number": 1, "start_seconds": 0, "end_seconds": duration,
+                          "what_changes": "Source progression requires review"}]
     edl = []
     for i, stage in enumerate(usable_stages):
         src_start = max(0.0, float(stage.get("start_seconds") or 0))
@@ -50,31 +51,35 @@ def build_production_package(
             "voiceover": None, "caption": None, "asset_path": None,
             "status": "awaiting_verified_store_evidence_and_media",
         })
+    retention = build_retention_script(title, semantic, usable_stages, verified_evidence)
     required = [
         "Human-review Gemini scene descriptions, escalation order and low-confidence observations.",
-        "Select a genuinely relevant store from discovered candidates.",
-        "Capture permission-cleared, timestamped public product and checkout UI evidence.",
+        "Select genuinely relevant stores from discovered candidates; search snippets are leads, not proof.",
+        "Record both checkout journeys against identical predeclared checkpoints.",
+        "Capture permission-cleared, timestamped public UI evidence; redact personal data and stop before submitting payment or personal details.",
         "Verify every displayed price, specification, delivery statement and checkout claim from the live page.",
-        "Supply original or licensed narration, music and sound effects.",
+        "Record original narration and use licensed/original music and sound effects.",
         "Supply original footage or authorized screen recordings for every EDL segment.",
-        "Run final render, caption/audio sync, visual continuity, loudness and full-playback checks.",
+        "Burn timed captions, then check caption/audio sync, visual continuity, loudness and full playback.",
     ]
     return {
-        "status": "edit_decision_list_ready_assets_and_claims_pending",
+        "status": "retention_script_and_edit_decision_list_ready_evidence_and_assets_pending",
         "title": title,
         "target_duration_seconds": duration,
         "reference_scene_count": len(scenes),
         "source_escalation_stage_count": len(usable_stages),
         "edit_decision_list": edl,
+        "retention_script": retention,
         "pacing": {
             "basis": "Gemini-detected source escalation stage count and order",
             "target_cut_interval_seconds": [1.5, 2.0],
-            "rule": "Use 1.5–2.0 second visual changes only where the action remains legible; hold longer for important demonstrations. Do not force cuts over the source's actual beat structure.",
+            "rule": "Use 1.5–2.0 second visual changes where legible; hold longer for demonstrations. Preserve actual source beat order.",
         },
         "creative_rules": [
             "Transfer broad pacing and escalation mechanics, not MrBeast's identity, signature phrasing, exact shots or music.",
+            "Narration is proposed original copy, never a fabricated quote or testimonial.",
             "No fake customer reactions, reviews, prices, revenue, traffic, conversion or website-build costs.",
-            "Every claim needs a source URL and capture timestamp or is removed.",
+            "Every factual claim needs a source URL and capture timestamp or is removed.",
             "No still-image slideshow: each segment must have purposeful motion or a distinct real demonstration.",
         ],
         "required_before_render": required,
