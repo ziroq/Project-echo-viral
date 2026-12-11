@@ -54,12 +54,14 @@ jobs:
         env:
           ECHO_GEMINI_API_KEY: ${{ secrets.ECHO_GEMINI_API_KEY }}
           ECHO_GEMINI_MODEL: gemini-3.5-flash-lite
+          ECHO_FALLBACK_API_KEY: ${{ secrets.ECHO_FALLBACK_API_KEY }}
+          ECHO_FALLBACK_BASE_URL: ${{ vars.ECHO_FALLBACK_BASE_URL || 'https://api.openai.com/v1' }}
+          ECHO_FALLBACK_MODEL: ${{ vars.ECHO_FALLBACK_MODEL || 'gpt-4.1-mini' }}
           ECHO_OUTPUT_DIR: output
           ECHO_REFERENCE_URL: ${{ inputs.reference_url || 'https://drive.google.com/file/d/1puTIBnCkbGNAI0NvrV8Tqf16d4NlPy4z/view?usp=drivesdk' }}
           ECHO_REFERENCE_TITLE: ${{ inputs.reference_title || '$1 Car vs $100,000,000 Car' }}
           ECHO_NEW_TITLE: ${{ inputs.new_title || 'One Dollar Battles $100,000,000 Checkout Experience' }}
         run: |
-          test -n "$ECHO_GEMINI_API_KEY" || { echo "ECHO_GEMINI_API_KEY secret is missing"; exit 1; }
           python scripts/run_first_video.py \
             --reference-url "$ECHO_REFERENCE_URL" \
             --reference-title "$ECHO_REFERENCE_TITLE" \
