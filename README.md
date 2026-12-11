@@ -2,14 +2,14 @@
 
 Reference-video intelligence → original e-commerce video production.
 
-## First working build
+## Implemented foundation
 - FastAPI web interface and JSON API.
-- Upload a reference video and enter the new video title.
+- Reference-video upload and new-title input.
 - FFprobe metadata inspection.
 - FFmpeg scene-change candidate detection.
 - Timestamped frame sampling and audio extraction.
-- Structured JSON report and per-job artifacts.
-- Dynamic adaptation scaffold with evidence and honesty rules.
+- Optional local speech-to-text with timestamped segments and words.
+- Structured JSON report and dynamic e-commerce adaptation scaffold.
 
 ## Run
 Requires Python 3.11+, FFmpeg and FFprobe on PATH.
@@ -22,12 +22,19 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 Open http://localhost:8000.
 
+## Optional speech transcription
+The default is OFF so the basic app does not download a large speech model.
+```bash
+pip install -r requirements-transcription.txt
+```
+Set `ECHO_TRANSCRIPTION=local` in the environment before starting the server. Optional settings: `ECHO_WHISPER_MODEL=base`, `ECHO_WHISPER_DEVICE=cpu`, `ECHO_WHISPER_COMPUTE_TYPE=int8`. The first run downloads the model. CPU/RAM use and processing time depend on model size. Transcripts are machine-generated and must be reviewed.
+
 ## API
 - `GET /health`
 - `POST /api/jobs/analyse` multipart fields: `video`, `new_title`, optional `reference_title`
 - `GET /api/jobs/{job_id}`
 
-A title alone cannot reveal dialogue, editing, scenes or reactions. This build performs measurable media forensics; semantic video understanding, transcript alignment, real-store research and rendering are explicit next stages. It never invents website facts, prices, metrics or genuine reactions.
+A title alone cannot reveal dialogue, editing, scenes or reactions. This build performs measurable media forensics and optional speech transcription; semantic video understanding, real-store research, full storyboard and rendering are later stages. It never invents website facts, prices, metrics or genuine reactions.
 
 Only process source media you have permission to use. Learn general storytelling mechanics, not distinctive dialogue or creator identity. Respect website terms and privacy; no automated purchases, personal-data submissions or access-control bypass.
 
