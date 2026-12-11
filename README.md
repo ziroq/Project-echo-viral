@@ -9,7 +9,7 @@ Reference-video intelligence → original e-commerce video production.
 - Timestamped frame sampling and audio extraction.
 - Optional local speech-to-text with segment and word timestamps.
 - Time-coded reference timeline aligning scenes, frames and dialogue.
-- Structured JSON report, time-coded reference timeline and dynamic e-commerce storyboard draft.
+- Structured JSON report, time-coded reference timeline and six-beat timed e-commerce storyboard with shot directions and evidence gates.
 
 ## Run
 Requires Python 3.11+, FFmpeg and FFprobe.
