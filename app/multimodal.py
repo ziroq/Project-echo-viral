@@ -85,9 +85,13 @@ def analyse_video_semantics(
     """Analyze timestamped visual samples plus transcript with Gemini; retain honest fallback diagnostics."""
     api_key = os.getenv("ECHO_GEMINI_API_KEY", "").strip()
     if not api_key:
-        result = _local_evidence_analysis(video_path, transcript)
-        result["primary_provider_error"] = "ECHO_GEMINI_API_KEY is not configured."
-        return result
+        try:
+            result = _local_evidence_analysis(video_path, transcript)
+            result["primary_provider_error"] = "ECHO_GEMINI_API_KEY is not configured."
+            return result
+        except Exception as exc:
+            return {"status": "failed", "provider": "local_ffmpeg", "semantic_understanding_complete": False,
+                    "local_evidence_available": False, "message": f"Local evidence extraction failed: {type(exc).__name__}: {str(exc)[:700]}"}
 
     try:
         from google import genai
