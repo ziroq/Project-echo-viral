@@ -164,7 +164,11 @@ __TRANSCRIPT_JSON__
 Sampled frame timestamps:
 __FRAME_TIMESTAMPS_JSON__
 """
-        prompt = (\n            prompt.replace("__SCENES_JSON__", json.dumps(scenes, ensure_ascii=False))\n            .replace("__TRANSCRIPT_JSON__", json.dumps(transcript, ensure_ascii=False)[:30000])\n            .replace("__FRAME_TIMESTAMPS_JSON__", json.dumps([f.get("timestamp_seconds") for f in frames], ensure_ascii=False))\n        )\n        response = client.models.generate_content(
+        prompt = (
+            prompt.replace("__SCENES_JSON__", json.dumps(scenes, ensure_ascii=False))
+            .replace("__TRANSCRIPT_JSON__", json.dumps(transcript, ensure_ascii=False)[:30000])
+            .replace("__FRAME_TIMESTAMPS_JSON__", json.dumps([f.get("timestamp_seconds") for f in frames], ensure_ascii=False))
+        )\n        response = client.models.generate_content(
             model=model,
             contents=[uploaded, prompt],
             config=types.GenerateContentConfig(
