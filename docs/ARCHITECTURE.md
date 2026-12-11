@@ -1,37 +1,47 @@
 # Echo Viral architecture
 
 ## Inputs
-- The actual reference video file (required for timeline, visual and audio analysis).
-- The new video title/concept (dynamic; no fixed template).
+- Reference video uploaded directly, or a public Google Drive sharing link.
+- New e-commerce video title/concept (dynamic; no fixed title template).
 
-## Implemented stages
-1. Media intake, file-extension and size checks.
-2. FFprobe metadata: duration, dimensions, frame rate, codecs and audio presence.
-3. FFmpeg scene-change candidate detection.
-4. Timestamped frame sampling and audio extraction.
-5. Optional local speech transcription with segment and word timestamps (faster-whisper).
-6. Structured JSON report and e-commerce adaptation scaffold.
+## Implemented pipeline
+1. Media intake with file extension, size and duration checks.
+2. Google Drive public-link validation and download (optional dependency).
+3. FFprobe metadata: duration, dimensions, frame rate, codecs and audio presence.
+4. FFmpeg scene-change candidate detection.
+5. Timestamped frame sampling and audio extraction.
+6. Optional local speech transcription with segment and word timestamps (faster-whisper).
+7. Time-coded reference timeline joining scene boundaries, sampled frames and overlapping transcript segments.
+8. Structured JSON report and e-commerce adaptation scaffold.
+
+## Google Drive intake
+- Install `pip install -r requirements-drive.txt`.
+- In Drive, set General access to **Anyone with the link — Viewer**.
+- Paste a supported HTTPS Google Drive file-sharing link into the app.
+- Only public link-shared files are supported. Private files, sign-in-required links, folders and access-control bypasses are not supported.
+- The downloaded file is stored in the job's data directory and is subject to `MAX_UPLOAD_MB` and `MAX_VIDEO_SECONDS`.
+- The server must have enough temporary disk space for the configured maximum file size. Use a trusted deployment and remove old job data according to a retention policy.
 
 ## Transcription configuration
-- Default: `ECHO_TRANSCRIPTION=off`; no model is downloaded and core installation stays lightweight.
+- Default: `ECHO_TRANSCRIPTION=off`; no model is downloaded.
 - Enable: set `ECHO_TRANSCRIPTION=local` and install `pip install -r requirements-transcription.txt`.
 - Optional settings: `ECHO_WHISPER_MODEL=base`, `ECHO_WHISPER_DEVICE=cpu`, `ECHO_WHISPER_COMPUTE_TYPE=int8`.
-- The selected model is downloaded on first use and cached in process memory. Model size affects download, RAM and processing time.
+- Model download, RAM and processing time depend on selected size.
 - Transcript segments and word timestamps are machine-generated; inspect names, numbers, accents and uncertain words.
 
+## Evidence and limitations
+The reference timeline is a structured review aid, not full semantic video understanding. Scene boundaries are algorithmic visual-change candidates; sampled frames are not automatically interpreted. Dialogue is machine-transcribed only when enabled. Human review is still needed to label visible actions, overlays, music, sound effects, reactions and storytelling function.
+
+Provenance labels: Observed = directly visible/audible; Transcribed = machine transcript, may be wrong; Inferred = interpretation; Proposed = creative recommendation; Unverified = needs human check.
+
+Do not invent website costs, revenue, traffic, conversion rates, product claims or reactions. A product price is not a website development cost. Do not infer virality from editing patterns. If a reference beat has no honest e-commerce equivalent, redesign it rather than fabricate evidence.
+
 ## Next stages
-- Multimodal review of sampled frames, dialogue, sound, overlays and scene meaning.
-- Beat-by-beat reference blueprint with observed facts separated from inference.
-- Real website discovery and evidence ledger (URL, timestamp, observed claim, source).
-- Dynamic storyboard and shoot plan.
-- Human reaction/footage intake, consent and provenance.
-- Edit decision list, render adapter and QC.
-
-## Provenance labels
-Observed = directly visible/audible. Transcribed = machine transcript, may be wrong. Inferred = interpretation. Proposed = creative recommendation. Unverified = needs a human check.
-
-## Non-negotiable accuracy
-Do not invent website costs, revenue, traffic, conversion rates, product claims or reactions. A website's product price is not its development cost. Do not infer virality from editing patterns. If a reference beat has no honest e-commerce equivalent, redesign it rather than fabricate evidence.
+- Multimodal frame/audio interpretation with an explicitly configured provider.
+- Evidence-backed public store research.
+- Dynamic original storyboard and shoot plan.
+- Footage/reaction intake with consent and provenance.
+- Edit decision list, render adapter and quality control.
 
 ## Rights and responsible capture
-Process only media the operator has permission to use. Learn general narrative mechanics rather than copying distinctive dialogue or impersonating a creator. Respect site terms, access controls and privacy. No automated purchases, personal-data submissions, CAPTCHAs/access-control bypasses or load testing.
+Process only source media you have permission to use. Learn general narrative mechanics rather than copying distinctive dialogue or impersonating a creator. Respect website terms, access controls and privacy. No automated purchases, personal-data submissions, CAPTCHA/access-control bypasses or load testing.
