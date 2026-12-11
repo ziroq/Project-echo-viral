@@ -21,7 +21,7 @@ def test_retention_script_tracks_source_stage_count_and_has_open_loop():
                                     semantic["escalation_analysis"]["stages"])
     assert result["status"] == "draft_requires_verified_checkout_evidence"
     assert result["source_escalation_stage_count"] == 2
-    assert len(result["beats"]) == 4
+    assert len(result["beats"]) == 5
     assert "not_source_quotes" in result["script_type"]
     assert result["publishable"] is False
 
@@ -46,5 +46,5 @@ def test_production_package_includes_retention_script():
     semantic = sample_semantic()
     result = build_production_package("Checkout challenge", semantic,
         semantic["escalation_analysis"], {"candidates": []}, 40)
-    assert len(result["retention_script"]["beats"]) == 4
+    assert len(result["retention_script"]["beats"]) == 5
     assert result["publishable"] is False
