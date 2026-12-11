@@ -34,7 +34,7 @@ def analyse_video_semantics(
             "semantic_understanding_complete": False,
         }
 
-    model = os.getenv("ECHO_GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.getenv("ECHO_GEMINI_MODEL", "gemini-3.5-flash-lite")
     client = None
     uploaded = None
     try:
