@@ -53,7 +53,7 @@ jobs:
       - name: Run complete production pipeline
         env:
           ECHO_GEMINI_API_KEY: ${{ secrets.ECHO_GEMINI_API_KEY }}
-          ECHO_GEMINI_MODEL: gemini-2.5-flash
+          ECHO_GEMINI_MODEL: gemini-3.5-flash-lite
           ECHO_OUTPUT_DIR: output
           ECHO_REFERENCE_URL: ${{ inputs.reference_url || 'https://drive.google.com/file/d/1puTIBnCkbGNAI0NvrV8Tqf16d4NlPy4z/view?usp=drivesdk' }}
           ECHO_REFERENCE_TITLE: ${{ inputs.reference_title || '$1 Car vs $100,000,000 Car' }}
