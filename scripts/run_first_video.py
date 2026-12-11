@@ -22,6 +22,7 @@ from app.transcription import transcribe_audio
 from app.production import build_production_package
 from app.sound_design import build_sound_design_plan
 from app.render import render_vertical_video
+from app.creative_director import build_reference_driven_screenplay
 
 MAX_BYTES = 1024 * 1024 * 1024
 MAX_REFERENCE_SECONDS = 7200
@@ -251,11 +252,11 @@ def main() -> int:
     report["transcription"] = {"status": transcript.get("status"), "segment_count": len(transcript.get("segments", []))}
     semantic = analyse_video_semantics(reference, [], [], transcript)
     report["reference_analysis"] = semantic
-    if not semantic.get("semantic_understanding_complete") and not semantic.get("local_evidence_available"):
-        raise RuntimeError("Reference analysis failed: " + str(semantic.get("message", "")))
-    report["analysis_mode"] = "full_semantic" if semantic.get("semantic_understanding_complete") else "degraded_local_evidence"
-    if report["analysis_mode"] == "degraded_local_evidence":
-        report["mandatory_human_review"] = "Local fallback cannot interpret visual meaning, dialogue nuance, humor or retention. Review the reference manually before publishing."
+    if not semantic.get("semantic_understanding_complete"):
+        raise RuntimeError("STRICT QUALITY GATE: full semantic reference analysis is required; degraded local metadata cannot generate a video.")
+    if len(semantic.get("scene_analysis", [])) < 8 or len(semantic.get("escalation_analysis", {}).get("stages", [])) < 3:
+        raise RuntimeError("STRICT QUALITY GATE: reference analysis is too shallow.")
+    report["analysis_mode"] = "full_semantic"
 
     research = discover_candidate_stores(args.new_title, limit=20)
     # Search APIs are external dependencies and can be rate-limited or blocked
@@ -304,15 +305,34 @@ def main() -> int:
     report["store_discovery"] = research
     captures = capture_sites(research["candidates"], job, limit=20, target_seconds=660.0)
     report["public_site_captures"] = captures
-    script, evidence = build_script(args.new_title, captures)
     if len([s for s in captures if len(s.get("pages", [])) >= 2]) < 2:
-        raise RuntimeError("No public store pages could be captured; refusing to render fabricated store footage.")
+        raise RuntimeError("At least two real stores with captured home + product pages are required.")
+    evidence = []
+    for site in captures:
+        for page_data in site.get("pages", []):
+            evidence.append({"store": site.get("domain"), "url": page_data.get("url"),
+                "finding": "Observed page title: " + str(page_data.get("title") or "untitled"),
+                "scope": "visible public page only", "verified": True})
     report["verified_evidence"] = evidence
+
+    screenplay = build_reference_driven_screenplay(
+        semantic, transcript, args.new_title, evidence, target_duration_seconds=600
+    )
+    report["screenplay_validation"] = screenplay.get("validation")
+    report["reference_mechanics_used"] = screenplay.get("reference_mechanics_used", [])
+    (job / "screenplay.json").write_text(json.dumps(screenplay, indent=2), encoding="utf-8")
+    scenes = screenplay["scenes"]
+    script_parts = []
+    for scene in scenes:
+        if scene.get("host_dialogue"):
+            script_parts.append(str(scene["host_dialogue"]).strip())
+        if scene.get("narration"):
+            script_parts.append(str(scene["narration"]).strip())
+    script = "\\n\\n".join(script_parts)
     (job / "narration.txt").write_text(script, encoding="utf-8")
     voice = job / "narration.mp3"
     asyncio.run(make_voice(script, voice))
 
-    # Turn captured browser recordings into short, real moving demonstrations.
     video_assets = []
     for site in captures:
         for rel in site.get("recordings", []):
@@ -320,44 +340,47 @@ def main() -> int:
             if path.exists() and path.stat().st_size > 50000:
                 video_assets.append(path)
     if not video_assets:
-        raise RuntimeError("Browser capture produced no usable moving video recordings.")
-    actual_seconds = []
+        raise RuntimeError("No genuine moving browser footage was captured.")
+    asset_durations = []
     for asset in video_assets:
         media = json.loads(command(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(asset)], 60))
-        actual_seconds.append(float(media.get("format", {}).get("duration") or 0))
-    if sum(actual_seconds) < MIN_OUTPUT_SECONDS:
-        raise RuntimeError(f"Only {sum(actual_seconds):.1f}s of genuine recorded footage was captured; minimum is {MIN_OUTPUT_SECONDS}s. Refusing to export a short or padded placeholder.")
+        asset_durations.append(float(media.get("format", {}).get("duration") or 0))
+    if sum(asset_durations) < MIN_OUTPUT_SECONDS:
+        raise RuntimeError(f"Only {sum(asset_durations):.1f}s of genuine footage exists; need at least {MIN_OUTPUT_SECONDS}s.")
+
     edl = []
-    remaining = float(MAX_OUTPUT_SECONDS)
-    for i, (asset, available) in enumerate(zip(video_assets, actual_seconds)):
-        if remaining <= 0:
-            break
-        clip_duration = min(float(available), remaining)
-        if clip_duration < 1:
-            continue
-        edl.append({
-            "asset_path": str(asset.relative_to(job)),
-            "duration_seconds": clip_duration,
-            "caption": "REAL PUBLIC STORE PAGE" if i % 2 == 0 else "OBSERVE THE ACTUAL INTERFACE",
-            "caption_start_seconds": 0.2, "caption_end_seconds": max(0.2, clip_duration - 0.2),
-        })
-        remaining -= clip_duration
+    for i, scene in enumerate(scenes):
+        asset_index = min(len(video_assets)-1, int(i * len(video_assets) / len(scenes)))
+        asset = video_assets[asset_index]
+        duration = float(scene["duration_seconds"])
+        caption_parts = [str(scene.get("headline") or "").strip()]
+        caption_parts.extend(str(x).strip() for x in scene.get("caption_lines", []) if str(x).strip())
+        highlight = str(scene.get("highlight_text") or "").strip()
+        if highlight:
+            caption_parts.append("LOOK HERE: " + highlight)
+        caption = "\\n".join(x for x in caption_parts if x)
+        edl.append({"asset_path": str(asset.relative_to(job)), "duration_seconds": duration,
+            "caption": caption, "caption_start_seconds": 0.0, "caption_end_seconds": duration,
+            "source_mechanic": scene.get("source_mechanic"), "visual_sequence": scene.get("visual_sequence"),
+            "pause_seconds": scene.get("pause_seconds"), "transition": scene.get("transition"),
+            "sfx": scene.get("sfx"), "music_energy": scene.get("music_energy")})
     planned_duration = sum(float(item["duration_seconds"]) for item in edl)
     if not MIN_OUTPUT_SECONDS <= planned_duration <= MAX_OUTPUT_SECONDS:
-        raise RuntimeError(f"Captured footage supports {planned_duration:.1f}s; required range is {MIN_OUTPUT_SECONDS}-{MAX_OUTPUT_SECONDS}s.")
+        raise RuntimeError(f"Screenplay timeline is {planned_duration:.1f}s; expected 600–900s.")
     sfx = synth_sfx(job)
     cues = []
-    for i, path in enumerate(sfx):
-        cues.append({
-            "asset_path": str(path.relative_to(job)),
-            "start_seconds": min(1.0 + i * 7.5, sum(actual_seconds) - 0.5),
-            "gain": 0.12 if i != 3 else 0.16,
-        })
+    cue_cycle = {"impact":0, "whoosh":2, "tick":1, "riser":2, "comic":1, "payoff":3, "silence":None}
+    cursor = 0.0
+    for scene in scenes:
+        sound_index = cue_cycle.get(scene.get("sfx", "whoosh"), 2)
+        if sound_index is not None:
+            cues.append({"asset_path": str(sfx[sound_index].relative_to(job)),
+                "start_seconds": cursor + min(0.4, float(scene["duration_seconds"])/4),
+                "gain": 0.10 if scene.get("sfx") in ("tick","comic") else 0.16})
+        cursor += float(scene["duration_seconds"])
     music = None
-    render = render_vertical_video(
-        job, edl, voiceover_path=str(voice.relative_to(job)),
-        music_path=music, sound_effects=cues,
-    )
+    render = render_vertical_video(job, edl, voiceover_path=str(voice.relative_to(job)),
+        music_path=music, sound_effects=cues)
     report["render"] = render
     if not MIN_OUTPUT_SECONDS <= float(render.get("duration_seconds") or 0) <= MAX_OUTPUT_SECONDS:
         raise RuntimeError(f"Rendered duration outside required 10–15 minute range: {render.get('duration_seconds')}s.")
