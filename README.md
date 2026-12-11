@@ -11,6 +11,9 @@ Reference-video intelligence → original e-commerce video production.
 - Optional full-video multimodal analysis (scene-by-scene actions, camera framing, on-screen text, dialogue summaries, sound design, pacing and escalation) using Gemini.
 - Time-coded reference timeline aligning scenes, frames and dialogue.
 - Structured JSON report, source-paced escalation map, and timed e-commerce storyboard with shot directions and evidence gates.
+- Optional DuckDuckGo-based public store discovery from the recreated title; candidates are leads, not verified checkout rankings.
+- Source-escalation-driven edit decision list (EDL) that follows Gemini's actual stage count rather than forcing six beats.
+- Gated 9:16 FFmpeg render adapter for supplied, permission-cleared footage, optional voiceover and optional music.
 - Manual GitHub Actions workflow to verify the Gemini API key without printing or exposing it.
 
 ## Run
@@ -19,6 +22,7 @@ Requires Python 3.11+, FFmpeg and FFprobe.
 python -m venv .venv
 pip install -r requirements.txt
 pip install -r requirements-drive.txt
+pip install -r requirements-research.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 Open http://localhost:8000.
@@ -52,6 +56,6 @@ Set `ECHO_TRANSCRIPTION=local` before starting the server. Optional settings: `E
 - `POST /api/jobs/analyse` multipart fields: `reference_url` OR `video`, plus `new_title` and `reference_title`
 - `GET /api/jobs/{job_id}`
 
-The timeline aligns measurable scene candidates, sampled frames and overlapping transcript segments. The escalation mapper uses detected source chronology; Gemini can add semantic interpretation when enabled. Review confidence and uncertainties before production. Automatic store discovery, evidence verification and final rendering remain separate production stages. The system must not invent website facts, prices, metrics or genuine reactions.
+The timeline aligns measurable scene candidates, sampled frames and overlapping transcript segments. The escalation mapper uses detected source chronology; Gemini can add semantic interpretation when enabled. Review confidence and uncertainties before production. Store discovery is implemented as a search-lead generator, not a checkout audit. The render adapter is available in `app/render.py` but requires reviewed EDL segments with real `asset_path` values. It assembles picture and optional audio; captions, factual verification, rights review and full-playback QC remain mandatory before publication. The system must not invent website facts, prices, metrics or genuine reactions.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
