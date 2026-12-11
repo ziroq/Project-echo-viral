@@ -5,6 +5,8 @@ from typing import Any
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse
 from app.transcription import transcribe_audio
+from app.drive import download_public_drive_video
+from app.blueprint import build_reference_timeline
 
 DATA = Path(os.getenv("ECHO_DATA_DIR", "./data")).resolve()
 JOBS = DATA / "jobs"
@@ -14,7 +16,7 @@ MAX_SECONDS = int(os.getenv("MAX_VIDEO_SECONDS", "7200"))
 FRAME_STEP = max(1.0, float(os.getenv("FRAME_SAMPLE_SECONDS", "3")))
 SCENE_THRESHOLD = min(.95, max(.05, float(os.getenv("SCENE_THRESHOLD", ".32"))))
 EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
-app = FastAPI(title="Echo Viral", version="0.3.0")
+app = FastAPI(title="Echo Viral", version="0.4.0")
 
 def binary(name: str) -> str:
     found = shutil.which(name)
@@ -94,6 +96,7 @@ def analyse(path: Path, job_dir: Path, job_id: str, ref_title: str, new_title: s
                "Transfer high-level storytelling functions, not distinctive dialogue or signature phrasing."]}
     report = {"job_id":job_id,"status":"completed","reference_title":ref_title,"new_title":new_title,
       "media":media,"scenes":scenes,"frames":frames,"audio_file":audio_file,"transcript":transcript,
+      "reference_timeline":build_reference_timeline(scenes,frames,transcript),
       "blueprint":{"duration_seconds":media["duration_seconds"],"scene_count_detected":len(scenes),
         "average_scene_seconds":round(sum(lengths)/len(lengths),3) if lengths else None,
         "shortest_scene_seconds":min(lengths) if lengths else None,"longest_scene_seconds":max(lengths) if lengths else None,
@@ -106,32 +109,62 @@ def analyse(path: Path, job_dir: Path, job_id: str, ref_title: str, new_title: s
 
 @app.get("/", response_class=HTMLResponse)
 def home() -> str:
-    return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Echo Viral</title><style>*{box-sizing:border-box}body{margin:0;background:#080d17;color:#edf4ff;font:16px system-ui}main{max-width:850px;margin:5vh auto;padding:20px}.panel{background:#111b2b;border:1px solid #293950;border-radius:18px;padding:26px}h1{font-size:40px;margin:0}p{color:#adbed3;line-height:1.55}label{display:block;margin:18px 0 7px}input{width:100%;padding:13px;border:1px solid #34465e;border-radius:9px;background:#091321;color:white}button{margin-top:22px;padding:14px 22px;border:0;border-radius:9px;background:#00d8e8;color:#06141a;font-weight:800}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#070c14;padding:14px;border-radius:9px;max-height:480px;overflow:auto}</style></head><body><main><section class="panel"><h1>ECHO VIRAL</h1><p>Analyse actual reference footage, then build a distinct, evidence-led e-commerce adaptation.</p><form id="f"><label>Reference video</label><input type="file" name="video" accept="video/*" required><label>Original title (optional)</label><input name="reference_title"><label>New e-commerce video title</label><input name="new_title" required minlength="3" maxlength="240"><button id="b">RUN MEDIA ANALYSIS</button></form><p>Requires FFmpeg and FFprobe on the server. Upload only media you have permission to process.</p><pre id="o">Ready.</pre></section></main><script>const f=document.getElementById('f'),b=document.getElementById('b'),o=document.getElementById('o');f.onsubmit=async e=>{e.preventDefault();b.disabled=true;o.textContent='Uploading and analysing…';try{let r=await fetch('/api/jobs/analyse',{method:'POST',body:new FormData(f)}),d=await r.json();o.textContent=JSON.stringify(d,null,2);if(!r.ok)throw Error(d.detail||'Analysis failed')}catch(x){o.textContent='ERROR: '+x.message}finally{b.disabled=false}}</script></body></html>"""
+    return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Echo Viral</title><style>*{box-sizing:border-box}body{margin:0;background:#080d17;color:#edf4ff;font:16px system-ui}main{max-width:850px;margin:5vh auto;padding:20px}.panel{background:#111b2b;border:1px solid #293950;border-radius:18px;padding:26px}h1{font-size:40px;margin:0}p{color:#adbed3;line-height:1.55}label{display:block;margin:18px 0 7px}input{width:100%;padding:13px;border:1px solid #34465e;border-radius:9px;background:#091321;color:white}button{margin-top:22px;padding:14px 22px;border:0;border-radius:9px;background:#00d8e8;color:#06141a;font-weight:800}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#070c14;padding:14px;border-radius:9px;max-height:480px;overflow:auto}</style></head><body><main><section class="panel"><h1>ECHO VIRAL</h1><p>Analyse actual reference footage, then build a distinct, evidence-led e-commerce adaptation.</p><form id="f"><label>Google Drive video sharing link</label><input name="reference_url" type="url" placeholder="https://drive.google.com/file/d/..." required><label>Original title (optional)</label><input name="reference_title"><label>New e-commerce video title</label><input name="new_title" required minlength="3" maxlength="240"><button id="b">RUN MEDIA ANALYSIS</button></form><p>Set the Drive file General access to Anyone with the link — Viewer. Only use media you have permission to process.</p><pre id="o">Ready.</pre></section></main><script>const f=document.getElementById('f'),b=document.getElementById('b'),o=document.getElementById('o');f.onsubmit=async e=>{e.preventDefault();b.disabled=true;o.textContent='Uploading and analysing…';try{let r=await fetch('/api/jobs/analyse',{method:'POST',body:new FormData(f)}),d=await r.json();o.textContent=JSON.stringify(d,null,2);if(!r.ok)throw Error(d.detail||'Analysis failed')}catch(x){o.textContent='ERROR: '+x.message}finally{b.disabled=false}}</script></body></html>"""
 
 @app.get("/health")
-def health() -> dict[str,str]: return {"status":"ok","service":"echo-viral","version":"0.3.0"}
+def health() -> dict[str,str]: return {"status":"ok","service":"echo-viral","version":"0.4.0"}
 
 @app.post("/api/jobs/analyse")
-async def create_job(video: UploadFile = File(...), new_title: str = Form(...),
-                     reference_title: str = Form("")) -> dict:
-    if not new_title.strip() or len(new_title)>240: raise HTTPException(400,"Enter a title up to 240 characters.")
-    ext = Path(video.filename or "").suffix.lower()
-    if ext not in {".mp4",".mov",".mkv",".webm",".avi",".m4v"}: raise HTTPException(415,"Unsupported video file type.")
-    job_id = uuid.uuid4().hex; job_dir = JOBS/job_id; job_dir.mkdir()
-    target = job_dir/f"reference{ext}"; total=0
+async def create_job(video: UploadFile | None = File(None), reference_url: str = Form(""),
+                     new_title: str = Form(...), reference_title: str = Form("")) -> dict:
+    if not new_title.strip() or len(new_title)>240:
+        raise HTTPException(400,"Enter a title up to 240 characters.")
+    has_upload = video is not None and bool(video.filename)
+    has_link = bool(reference_url.strip())
+    if has_upload == has_link:
+        raise HTTPException(400,"Provide exactly one source: a video file or a Google Drive sharing link.")
+    job_id = uuid.uuid4().hex
+    job_dir = JOBS/job_id
+    job_dir.mkdir()
+    target = job_dir/"reference.mp4"
     try:
-        with target.open("wb") as out:
-            while chunk := await video.read(1024*1024):
-                total += len(chunk)
-                if total > MAX_MB*1024*1024: raise HTTPException(413,f"Upload exceeds {MAX_MB} MB.")
-                out.write(chunk)
-        if not total: raise HTTPException(400,"Uploaded file is empty.")
-        return analyse(target,job_dir,job_id,reference_title.strip(),new_title.strip())
-    except HTTPException: raise
+        if has_link:
+            try:
+                source = download_public_drive_video(reference_url, target, MAX_MB*1024*1024)
+            except ValueError as exc:
+                raise HTTPException(400,str(exc)) from exc
+            except RuntimeError as exc:
+                message = str(exc)
+                code = 503 if "not installed" in message else 422
+                raise HTTPException(code,message) from exc
+        else:
+            assert video is not None
+            ext = Path(video.filename or "").suffix.lower()
+            if ext not in {".mp4",".mov",".mkv",".webm",".avi",".m4v"}:
+                raise HTTPException(415,"Unsupported video file type.")
+            target = job_dir/f"reference{ext}"
+            total = 0
+            with target.open("wb") as out:
+                while chunk := await video.read(1024*1024):
+                    total += len(chunk)
+                    if total > MAX_MB*1024*1024:
+                        raise HTTPException(413,f"Upload exceeds {MAX_MB} MB.")
+                    out.write(chunk)
+            if not total:
+                raise HTTPException(400,"Uploaded file is empty.")
+            source = {"provider":"direct_upload","file_size_bytes":total}
+        report = analyse(target,job_dir,job_id,reference_title.strip(),new_title.strip())
+        report["source"] = source
+        (job_dir/"report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+        return report
+    except HTTPException:
+        raise
     except Exception as exc:
         (job_dir/"error.json").write_text(json.dumps({"error":str(exc)}),encoding="utf-8")
         raise HTTPException(422,f"Analysis failed: {exc}") from exc
-    finally: await video.close()
+    finally:
+        if video is not None:
+            await video.close()
 
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: str) -> dict:
