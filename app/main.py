@@ -45,7 +45,7 @@ def detect_scenes(path: Path, duration: float) -> list[dict[str, Any]]:
                        capture_output=True, text=True, timeout=900)
     if p.returncode: raise RuntimeError((p.stderr or "Scene detection failed")[-2500:])
     marks = [0.0]
-    for m in re.finditer(r"pts_time:([0-9]+(?:\\.[0-9]+)?)", p.stderr):
+    for m in re.finditer(r"pts_time:([0-9]+(?:\.[0-9]+)?)", p.stderr):
         t = float(m.group(1))
         if 0 < t < duration: marks.append(t)
     marks = sorted(set(round(t, 3) for t in marks)); scenes = []
