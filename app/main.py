@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse
 from app.transcription import transcribe_audio
 from app.drive import download_public_drive_video
 from app.blueprint import build_reference_timeline
+from app.storyboard import build_adaptation_storyboard
 from app.storyboard import build_storyboard
 from app.storyboard import build_adaptation_storyboard
 
