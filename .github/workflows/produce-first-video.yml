@@ -1,5 +1,10 @@
 name: Build First Echo Viral Video
 on:
+  push:
+    branches: [main]
+    paths:
+      - "app/multimodal.py"
+      - ".github/workflows/produce-first-video.yml"
   workflow_dispatch:
     inputs:
       reference_url:
@@ -48,11 +53,15 @@ jobs:
           ECHO_GEMINI_API_KEY: ${{ secrets.ECHO_GEMINI_API_KEY }}
           ECHO_GEMINI_MODEL: gemini-2.5-flash
           ECHO_OUTPUT_DIR: output
+          ECHO_REFERENCE_URL: ${{ inputs.reference_url || 'https://drive.google.com/file/d/1puTIBnCkbGNAI0NvrV8Tqf16d4NlPy4z/view?usp=drivesdk' }}
+          ECHO_REFERENCE_TITLE: ${{ inputs.reference_title || '$1 Car vs $100,000,000 Car' }}
+          ECHO_NEW_TITLE: ${{ inputs.new_title || 'One Dollar Battles $100,000,000 Checkout Experience' }}
         run: |
+          test -n "$ECHO_GEMINI_API_KEY" || { echo "ECHO_GEMINI_API_KEY secret is missing"; exit 1; }
           python scripts/run_first_video.py \
-            --reference-url "${{ inputs.reference_url }}" \
-            --reference-title "${{ inputs.reference_title }}" \
-            --new-title "${{ inputs.new_title }}"
+            --reference-url "$ECHO_REFERENCE_URL" \
+            --reference-title "$ECHO_REFERENCE_TITLE" \
+            --new-title "$ECHO_NEW_TITLE"
       - name: Upload finished video and production evidence
         if: always()
         uses: actions/upload-artifact@v4
