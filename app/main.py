@@ -9,6 +9,7 @@ from app.drive import download_public_drive_video
 from app.blueprint import build_reference_timeline
 from app.storyboard import build_adaptation_storyboard
 from app.escalation import build_escalation_plan
+from app.multimodal import analyse_video_semantics
 
 DATA = Path(os.getenv("ECHO_DATA_DIR", "./data")).resolve()
 JOBS = DATA / "jobs"
@@ -118,10 +119,14 @@ def analyse(path: Path, job_dir: Path, job_id: str, ref_title: str, new_title: s
     timeline = build_reference_timeline(scenes, frames, transcript)
     storyboard = build_adaptation_storyboard(new_title, timeline, target_duration_seconds=30)
     escalation = build_escalation_plan(ref_title, new_title, timeline)
+    semantic_analysis = analyse_video_semantics(path, scenes, frames, transcript)
+    if semantic_analysis.get("status") == "completed":
+        escalation = semantic_analysis.get("escalation_analysis", escalation)
     report = {
         "job_id": job_id, "status": "completed", "reference_title": ref_title, "new_title": new_title,
         "media": media, "scenes": scenes, "frames": frames, "audio_file": audio_file,
         "transcript": transcript, "reference_timeline": timeline,
+        "semantic_analysis": semantic_analysis,
         "blueprint": {
             "duration_seconds": media["duration_seconds"], "scene_count_detected": len(scenes),
             "average_scene_seconds": round(sum(lengths) / len(lengths), 3) if lengths else None,
@@ -142,7 +147,7 @@ def analyse(path: Path, job_dir: Path, job_id: str, ref_title: str, new_title: s
         },
         "limitations": [
             "Transcription is optional and disabled by default; when enabled, machine transcripts require human review.",
-            "No emotions, reaction, music identity, overlays or creator intent inferred.",
+            "When multimodal analysis is disabled or fails, no semantic claims are inferred from scene cuts alone.",
             "Scene cuts do not prove retention or virality.",
             "Real websites and all claims require a separate evidence-backed research stage.",
             "The storyboard is a production draft, not a completed or fact-checked video script.",
