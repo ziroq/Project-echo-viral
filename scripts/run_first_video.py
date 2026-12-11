@@ -222,8 +222,11 @@ def main() -> int:
     report["transcription"] = {"status": transcript.get("status"), "segment_count": len(transcript.get("segments", []))}
     semantic = analyse_video_semantics(reference, [], [], transcript)
     report["reference_analysis"] = semantic
-    if not semantic.get("semantic_understanding_complete"):
-        raise RuntimeError("Reference video semantic analysis failed. Configure ECHO_GEMINI_API_KEY and rerun. " + str(semantic.get("message", "")))
+    if not semantic.get("semantic_understanding_complete") and not semantic.get("local_evidence_available"):
+        raise RuntimeError("Reference analysis failed: " + str(semantic.get("message", "")))
+    report["analysis_mode"] = "full_semantic" if semantic.get("semantic_understanding_complete") else "degraded_local_evidence"
+    if report["analysis_mode"] == "degraded_local_evidence":
+        report["mandatory_human_review"] = "Local fallback cannot interpret visual meaning, dialogue nuance, humor or retention. Review the reference manually before publishing."
 
     research = discover_candidate_stores(args.new_title, limit=12)
     # Search APIs are external dependencies and can be rate-limited or blocked
