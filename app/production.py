@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.retention import build_retention_script
+from app.sound_design import build_sound_design_plan
 
 
 def build_production_package(
@@ -52,6 +53,7 @@ def build_production_package(
             "status": "awaiting_verified_store_evidence_and_media",
         })
     retention = build_retention_script(title, semantic, usable_stages, verified_evidence)
+    sound_design = build_sound_design_plan(retention.get("beats", []), duration)
     required = [
         "Human-review Gemini scene descriptions, escalation order and low-confidence observations.",
         "Select genuinely relevant stores from discovered candidates; search snippets are leads, not proof.",
@@ -70,6 +72,7 @@ def build_production_package(
         "source_escalation_stage_count": len(usable_stages),
         "edit_decision_list": edl,
         "retention_script": retention,
+        "sound_design": sound_design,
         "pacing": {
             "basis": "Gemini-detected source escalation stage count and order",
             "target_cut_interval_seconds": [1.5, 2.0],
