@@ -5,10 +5,12 @@ on:
       reference_url:
         description: Public Google Drive reference video link
         required: true
+        default: https://drive.google.com/file/d/1puTIBnCkbGNAI0NvrV8Tqf16d4NlPy4z/view?usp=drivesdk
         type: string
       reference_title:
         description: Original reference title
         required: true
+        default: $1 Car vs $100,000,000 Car
         type: string
       new_title:
         description: Recreated video title
