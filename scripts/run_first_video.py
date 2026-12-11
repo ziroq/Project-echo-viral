@@ -226,9 +226,42 @@ def main() -> int:
         raise RuntimeError("Reference video semantic analysis failed. Configure ECHO_GEMINI_API_KEY and rerun. " + str(semantic.get("message", "")))
 
     research = discover_candidate_stores(args.new_title, limit=12)
-    report["store_discovery"] = research
+    # Search APIs are external dependencies and can be rate-limited or blocked
+    # on hosted runners. Keep a small, explicit fallback catalogue of established
+    # public retail storefronts so the first production run can still gather
+    # real page evidence. These are discovery seeds, NOT checkout endorsements.
     if not research.get("candidates"):
-        raise RuntimeError("No candidate stores found. Search provider returned no candidates; rerun after connectivity is restored.")
+        fallback_stores = [
+            ("allbirds.com", "https://www.allbirds.com/"),
+            ("gymshark.com", "https://www.gymshark.com/"),
+            ("lego.com", "https://www.lego.com/"),
+            ("adidas.com", "https://www.adidas.com/"),
+            ("patagonia.com", "https://www.patagonia.com/"),
+            ("samsung.com", "https://www.samsung.com/"),
+            ("ikea.com", "https://www.ikea.com/"),
+            ("nike.com", "https://www.nike.com/"),
+            ("asos.com", "https://www.asos.com/"),
+            ("walmart.com", "https://www.walmart.com/"),
+            ("target.com", "https://www.target.com/"),
+            ("apple.com", "https://www.apple.com/"),
+        ]
+        research["fallback_used"] = True
+        research["fallback_reason"] = (
+            "Public search providers returned no candidates. Using a bounded "
+            "catalogue of established public retail sites as capture leads."
+        )
+        research["candidates"] = [
+            {
+                "domain": domain, "url": url, "title": domain,
+                "search_evidence": [], "evidence_level": "fallback_seed_unverified",
+                "checkout_verified": False, "rank_score": 0,
+                "rank_reason": "Fallback discovery seed only; live pages must be captured and reviewed.",
+            }
+            for domain, url in fallback_stores
+        ]
+        research["candidate_count"] = len(research["candidates"])
+        research["status"] = "fallback_seeds"
+    report["store_discovery"] = research
     captures = capture_sites(research["candidates"], job, limit=12)
     report["public_site_captures"] = captures
     script, evidence = build_script(args.new_title, captures)
