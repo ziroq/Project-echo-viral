@@ -98,8 +98,8 @@ def analyse_video_semantics(
         return result
 
     model = os.getenv("ECHO_GEMINI_MODEL", "gemini-2.5-flash").strip()
-    client = genai.Client(api_key=api_key)
     try:
+        client = genai.Client(api_key=api_key)
         media = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(video_path)],
             capture_output=True, text=True, timeout=45, check=True,
