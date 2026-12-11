@@ -69,9 +69,9 @@ jobs:
           from pathlib import Path
           report = json.loads(Path("output/first_video_job/production_report.json").read_text())
           duration = float(report["render"]["duration_seconds"])
-          if duration < 300:
-              raise SystemExit(f"Final video is {duration:.1f}s; minimum is 300s.")
-          print(f"Verified final duration: {duration:.1f}s")
+          if not 600 <= duration <= 900:
+              raise SystemExit(f"Final video is {duration:.1f}s; required range is 600–900s.")
+          print(f"Verified final duration: {duration:.1f}s (10–15 minutes)")
           PY
       - name: Upload finished video and production evidence
         if: always()
