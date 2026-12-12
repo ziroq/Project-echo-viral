@@ -83,8 +83,10 @@ def test_spoken_word_count_ignores_captions_and_counts_dialogue():
     assert _spoken_word_count(beats) == 12
 
 
-def test_product_candidate_url_accepts_common_routes_and_rejects_checkout():
-    from app.research import is_product_candidate_url
+def test_product_candidate_url_accepts_common_routes_and_rejects_checkout(monkeypatch):
+    import app.research as research
+    monkeypatch.setattr(research, "public_http_url", lambda value: True)
+    is_product_candidate_url = research.is_product_candidate_url
 
     assert is_product_candidate_url("https://shop.example/products/shoe", "Shoes", "shop.example")
     assert is_product_candidate_url("https://shop.example/p/123", "View product", "shop.example")
