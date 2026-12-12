@@ -58,7 +58,7 @@ jobs:
       - name: Run complete production pipeline
         env:
           ECHO_GEMINI_API_KEY: ${{ secrets.ECHO_GEMINI_API_KEY }}
-          ECHO_GEMINI_MODEL: gemini-2.5-flash
+          ECHO_GEMINI_MODEL: gemini-3.5-flash-lite
           ECHO_TRANSCRIPTION: local
           ECHO_WHISPER_MODEL: tiny
           ECHO_WHISPER_DEVICE: cpu
