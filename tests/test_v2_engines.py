@@ -41,3 +41,13 @@ def test_scene_asset_plan_prefers_the_scene_evidence_domain(tmp_path: Path):
     assert plan[0]["evidence_domain"] == "beta.example"
     assert plan[1]["evidence_domain"] == "alpha.example"
     assert all(item["evidence_match"] for item in plan)
+
+
+def test_escalation_analysis_accepts_list_and_object_shapes():
+    from app.multimodal import _normalise_escalation_analysis
+
+    stages = [{"start_seconds": 0, "end_seconds": 10}, {"start_seconds": 10, "end_seconds": 20}]
+    assert _normalise_escalation_analysis(stages)["stages"] == stages
+    assert _normalise_escalation_analysis({"stages": stages})["stages"] == stages
+    assert _normalise_escalation_analysis({"stages": None})["stages"] == []
+    assert _normalise_escalation_analysis(None)["stages"] == []
