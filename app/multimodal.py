@@ -76,6 +76,20 @@ def _extract_timestamped_frames(video_path: Path, duration: float, folder: Path,
     return frames
 
 
+def _normalise_escalation_analysis(value: Any) -> dict[str, Any]:
+    """Accept Gemini's object shape and common list-only variants."""
+    if isinstance(value, dict):
+        stages = value.get("stages", [])
+        if isinstance(stages, dict):
+            stages = [stages]
+        if not isinstance(stages, list):
+            stages = []
+        return {**value, "stages": [item for item in stages if isinstance(item, dict)]}
+    if isinstance(value, list):
+        return {"status": "normalised_from_list", "stages": [item for item in value if isinstance(item, dict)]}
+    return {"status": "missing_or_invalid", "stages": []}
+
+
 def analyse_video_semantics(
     video_path: Path,
     scenes: list[dict[str, Any]],
@@ -175,7 +189,9 @@ Transcript (speech may be imperfectly transcribed):
             if not isinstance(data, dict) or not isinstance(data.get("scene_analysis"), list):
                 raise ValueError("Gemini returned invalid semantic JSON.")
             scene_items = data["scene_analysis"]
-            stages = data.get("escalation_analysis", {}).get("stages", [])
+            escalation = _normalise_escalation_analysis(data.get("escalation_analysis"))
+            data["escalation_analysis"] = escalation
+            stages = escalation["stages"]
             if len(scene_items) < 8:
                 raise ValueError(f"Gemini returned only {len(scene_items)} semantic scenes; at least 8 are required.")
             if len(stages) < 3:
