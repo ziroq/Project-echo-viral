@@ -6,7 +6,14 @@ def build_reference_driven_screenplay(reference_analysis:dict[str,Any], transcri
     if not reference_analysis.get("semantic_understanding_complete"):
         raise RuntimeError("Full semantic reference analysis is mandatory; degraded metadata cannot drive a screenplay.")
     scenes=reference_analysis.get("scene_analysis",[])
-    stages=reference_analysis.get("escalation_analysis",{}).get("stages",[])
+    escalation=reference_analysis.get("escalation_analysis",{})
+    if isinstance(escalation,list):
+        stages=[item for item in escalation if isinstance(item,dict)]
+    elif isinstance(escalation,dict):
+        raw_stages=escalation.get("stages",[])
+        stages=[item for item in raw_stages if isinstance(item,dict)] if isinstance(raw_stages,list) else []
+    else:
+        stages=[]
     if len(scenes)<8 or len(stages)<3:
         raise RuntimeError("Reference analysis lacks enough semantic scenes or escalation stages.")
     key=os.getenv("ECHO_GEMINI_API_KEY","").strip()
@@ -28,7 +35,7 @@ Create enough scenes to cover the requested {target_duration_seconds}s. Use scen
 JSON only keys: title, reference_mechanics_used, acts, scenes, music_direction, quality_notes.
 Each scene MUST include scene_number, act, duration_seconds, source_reference_start, source_reference_end, source_mechanic, story_purpose, visual_sequence (2-5 shot/edit actions), browser_evidence_index (integer/null), host_dialogue, narration, caption_lines (2-5 short lines), headline, highlight_text, pause_seconds (0-3), transition, sfx (impact/whoosh/tick/riser/comic/silence/payoff), music_energy (low/medium/high/drop).
 Never copy distinctive source dialogue, creator identity, exact shots, signature graphics or music. Transfer broad mechanics only. No unsupported factual claims."""
-    client=genai.Client(api_key=key); model=os.getenv("ECHO_GEMINI_MODEL","gemini-2.5-flash")
+    client=genai.Client(api_key=key); model=os.getenv("ECHO_GEMINI_MODEL","gemini-3.5-flash-lite")
     response=None; last=None
     for delay in (0,8,16,32):
         if delay: time.sleep(delay)
