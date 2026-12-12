@@ -120,7 +120,7 @@ Never copy distinctive source dialogue, creator identity, exact shots, signature
             last=RuntimeError("Screenplay gate: fewer than 6 scenes.")
             continue
         total=_normalise_scene_durations(beats,target_duration_seconds)
-        words=sum(len(re.findall(r"\\b[\\w’'-]+\\b",str(x.get("narration",""))+" "+str(x.get("host_dialogue","")))) for x in beats)
+        words=sum(len(re.findall(r"\b[\w’'-]+\b",str(x.get("narration",""))+" "+str(x.get("host_dialogue","")))) for x in beats)
         if abs(total-target_duration_seconds)>0.01:
             last=RuntimeError(f"Screenplay duration gate failed after normalization: {total:.2f}s; expected {target_duration_seconds}s.")
             continue
