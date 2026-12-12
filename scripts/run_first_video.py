@@ -23,6 +23,9 @@ from app.production import build_production_package
 from app.sound_design import build_sound_design_plan
 from app.render import render_vertical_video
 from app.creative_director import build_reference_driven_screenplay
+from app.engines.pipeline_state import PipelineState
+from app.engines.asset_matching import build_scene_asset_plan
+from app.engines.quality import inspect_final_video
 
 MAX_BYTES = 1024 * 1024 * 1024
 MAX_REFERENCE_SECONDS = 7200
@@ -130,9 +133,7 @@ def capture_sites(
                 response = page.goto(start_url, wait_until="domcontentloaded", timeout=35000)
                 page.wait_for_timeout(1800)
                 focus_visible_interface(page)
-                for _ in range(45):
-                    page.mouse.wheel(0, 420)
-                    page.wait_for_timeout(1200)
+                page.wait_for_timeout(2500)  # Hold on the actual homepage after focused UI inspection; no filler scrolling.
                 final_url = page.url
                 if not public_http_url(final_url) or urlparse(final_url).hostname != urlparse(start_url).hostname:
                     raise RuntimeError("Candidate redirected outside its original host; capture stopped.")
@@ -160,9 +161,7 @@ def capture_sites(
                         response = page.goto(target, wait_until="domcontentloaded", timeout=30000)
                         page.wait_for_timeout(1600)
                         focus_visible_interface(page)
-                        for _ in range(25):
-                            page.mouse.wheel(0, 360)
-                            page.wait_for_timeout(1200)
+                        page.wait_for_timeout(2500)  # Hold on the actual product page after focused UI inspection.
                         if urlparse(page.url).hostname != urlparse(start_url).hostname:
                             continue
                         shot = domain_dir / f"product_{pidx}.png"
@@ -185,8 +184,7 @@ def capture_sites(
                 videos = list((domain_dir / "recordings").glob("*.webm")) if (domain_dir / "recordings").exists() else []
                 record["recordings"] = [str(v.relative_to(job)) for v in videos]
             results.append(record)
-            # Measure the actual finalized browser recording, then stop once a
-            # 60-second safety margin above the 10-minute minimum is secured.
+            # Measure finalized, purposeful browser footage and stop once the configured runtime is covered.
             for rel in record.get("recordings", []):
                 recording = job / rel
                 if recording.exists() and recording.stat().st_size > 50000:
@@ -293,12 +291,16 @@ def main() -> int:
     out = Path(os.getenv("ECHO_OUTPUT_DIR", "output")).resolve()
     job = out / "first_video_job"
     job.mkdir(parents=True, exist_ok=True)
-    report = {"reference_title": args.reference_title, "new_title": args.new_title, "status": "started"}
+    report = {"reference_title": args.reference_title, "new_title": args.new_title, "status": "started", "target_duration_seconds": DEFAULT_OUTPUT_SECONDS}
+    state = PipelineState(job)
+    state.start("reference_download_and_probe", {"reference_title": args.reference_title})
     (job / "job.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     reference = job / "reference.mp4"
     report["drive_source"] = download_public_drive_video(args.reference_url, reference, MAX_BYTES)
     report["reference_media"] = probe(reference)
+    state.complete("reference_download_and_probe", report["reference_media"])
+    state.start("reference_intelligence")
     audio = job / "reference_audio.wav"
     command(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(reference),
              "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(audio)], 600)
@@ -312,6 +314,8 @@ def main() -> int:
     if len(semantic.get("scene_analysis", [])) < 8 or len(semantic.get("escalation_analysis", {}).get("stages", [])) < 3:
         raise RuntimeError("STRICT QUALITY GATE: reference analysis is too shallow.")
     report["analysis_mode"] = "full_semantic"
+    state.complete("reference_intelligence", {"scene_count": len(semantic.get("scene_analysis", [])), "escalation_stage_count": len(semantic.get("escalation_analysis", {}).get("stages", []))})
+    state.start("research_and_capture")
 
     research = discover_candidate_stores(args.new_title, limit=20)
     # Search APIs are external dependencies and can be rate-limited or blocked
@@ -358,7 +362,7 @@ def main() -> int:
         research["candidate_count"] = len(research["candidates"])
         research["status"] = "fallback_seeds"
     report["store_discovery"] = research
-    captures = capture_sites(research["candidates"], job, limit=20, target_seconds=660.0)
+    captures = capture_sites(research["candidates"], job, limit=20, target_seconds=float(DEFAULT_OUTPUT_SECONDS))
     report["public_site_captures"] = captures
     if len([s for s in captures if len(s.get("pages", [])) >= 2]) < 2:
         raise RuntimeError("At least two real stores with captured home + product pages are required.")
@@ -369,6 +373,8 @@ def main() -> int:
                 "finding": "Observed page title: " + str(page_data.get("title") or "untitled"),
                 "scope": "visible public page only", "verified": True})
     report["verified_evidence"] = evidence
+    state.complete("research_and_capture", {"captured_sites": len(captures), "evidence_items": len(evidence)})
+    state.start("screenplay_and_visual_plan")
 
     screenplay = build_reference_driven_screenplay(
         semantic, transcript, args.new_title, evidence, target_duration_seconds=DEFAULT_OUTPUT_SECONDS
@@ -376,6 +382,8 @@ def main() -> int:
     report["screenplay_validation"] = screenplay.get("validation")
     report["reference_mechanics_used"] = screenplay.get("reference_mechanics_used", [])
     (job / "screenplay.json").write_text(json.dumps(screenplay, indent=2), encoding="utf-8")
+    state.complete("screenplay_and_visual_plan", {"scene_count": len(scenes), "spoken_words": screenplay.get("validation", {}).get("spoken_word_count")})
+    state.start("audio_and_editing")
     scenes = screenplay["scenes"]
     script_parts = []
     for scene in scenes:
@@ -388,55 +396,13 @@ def main() -> int:
     voice = job / "narration.mp3"
     asyncio.run(make_voice(script, voice))
 
-    video_assets = []
-    for site in captures:
-        for rel in site.get("recordings", []):
-            path = job / rel
-            if path.exists() and path.stat().st_size > 50000:
-                video_assets.append(path)
-    if not video_assets:
-        raise RuntimeError("No genuine moving browser footage was captured.")
-    asset_durations = []
-    for asset in video_assets:
+    def media_duration(asset: Path) -> float:
         media = json.loads(command(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(asset)], 60))
-        asset_durations.append(float(media.get("format", {}).get("duration") or 0))
-    if sum(asset_durations) < MIN_OUTPUT_SECONDS:
-        raise RuntimeError(f"Only {sum(asset_durations):.1f}s of genuine footage exists; need at least {MIN_OUTPUT_SECONDS}s.")
+        return float(media.get("format", {}).get("duration") or 0)
 
-    edl = []
-    asset_used = {i: 0.0 for i in range(len(video_assets))}
-    for i, scene in enumerate(scenes):
-        asset_index = min(len(video_assets)-1, int(i * len(video_assets) / len(scenes)))
-        asset = video_assets[asset_index]
-        duration = float(scene["duration_seconds"])
-        source_start = asset_used[asset_index]
-        if source_start + duration > asset_durations[asset_index]:
-            # Move to another recording with remaining unused footage instead of replaying a page from zero.
-            choices = [k for k, total in enumerate(asset_durations) if asset_used[k] + duration <= total]
-            if choices:
-                asset_index = choices[0]
-                asset = video_assets[asset_index]
-                source_start = asset_used[asset_index]
-            else:
-                raise RuntimeError("Not enough distinct recorded footage for all screenplay scenes; refusing repeated or padded website clips.")
-        asset_used[asset_index] = source_start + duration
-        caption_parts = [str(scene.get("headline") or "").strip()]
-        caption_parts.extend(str(x).strip() for x in scene.get("caption_lines", []) if str(x).strip())
-        highlight = str(scene.get("highlight_text") or "").strip()
-        if highlight:
-            caption_parts.append("LOOK HERE: " + highlight)
-        caption = "\\n".join(x for x in caption_parts if x)
-        timed_captions = [str(scene.get("headline") or "").strip()]
-        timed_captions.extend(str(x).strip() for x in scene.get("caption_lines", []) if str(x).strip())
-        if highlight:
-            timed_captions.append("LOOK HERE: " + highlight)
-        edl.append({"asset_path": str(asset.relative_to(job)), "source_start_seconds": source_start,
-            "duration_seconds": duration, "caption": caption, "caption_lines": timed_captions,
-            "caption_start_seconds": 0.0, "caption_end_seconds": duration,
-            "source_mechanic": scene.get("source_mechanic"), "visual_sequence": scene.get("visual_sequence"),
-            "pause_seconds": scene.get("pause_seconds"), "transition": scene.get("transition"),
-            "sfx": scene.get("sfx"), "music_energy": scene.get("music_energy")})
+    edl = build_scene_asset_plan(scenes, captures, evidence, job, media_duration)
     planned_duration = sum(float(item["duration_seconds"]) for item in edl)
+    report["scene_asset_plan"] = [{"scene": i + 1, "asset": x["asset_path"], "evidence_domain": x.get("evidence_domain"), "evidence_match": x.get("evidence_match")} for i, x in enumerate(edl)]
     if not MIN_OUTPUT_SECONDS <= planned_duration <= MAX_OUTPUT_SECONDS:
         raise RuntimeError(f"Screenplay timeline is {planned_duration:.1f}s; expected {MIN_OUTPUT_SECONDS}–{MAX_OUTPUT_SECONDS}s.")
     sfx = synth_sfx(job)
@@ -458,6 +424,10 @@ def main() -> int:
     render = render_vertical_video(job, edl, voiceover_path=str(voice.relative_to(job)),
         music_path=str(music.relative_to(job)), sound_effects=cues)
     report["render"] = render
+    report["final_quality"] = inspect_final_video(job / render["output_file"], DEFAULT_OUTPUT_SECONDS)
+    state.complete("audio_and_editing", {"output_file": render["output_file"], "duration_seconds": render.get("duration_seconds")})
+    state.start("final_quality_review")
+    state.complete("final_quality_review", report["final_quality"])
     if not MIN_OUTPUT_SECONDS <= float(render.get("duration_seconds") or 0) <= MAX_OUTPUT_SECONDS:
         raise RuntimeError(f"Rendered duration outside required 10–15 minute range: {render.get('duration_seconds')}s.")
     report["status"] = "rendered"
