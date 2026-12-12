@@ -1,7 +1,7 @@
 name: Build First Echo Viral Video
 on:
   push:
-    branches: [main]
+    branches: [main, echo-viral-v2]
     paths:
       - "app/**"
       - "scripts/run_first_video.py"
@@ -59,6 +59,7 @@ jobs:
           ECHO_WHISPER_DEVICE: cpu
           ECHO_WHISPER_COMPUTE_TYPE: int8
           ECHO_OUTPUT_DIR: output
+          ECHO_TARGET_DURATION_SECONDS: "180"
           ECHO_REFERENCE_URL: ${{ inputs.reference_url || 'https://drive.google.com/file/d/1puTIBnCkbGNAI0NvrV8Tqf16d4NlPy4z/view?usp=drivesdk' }}
           ECHO_REFERENCE_TITLE: ${{ inputs.reference_title || '$1 Car vs $100,000,000 Car' }}
           ECHO_NEW_TITLE: ${{ inputs.new_title || 'One Dollar Battles $100,000,000 Checkout Experience' }}
@@ -72,9 +73,9 @@ jobs:
           from pathlib import Path
           report = json.loads(Path("output/first_video_job/production_report.json").read_text())
           duration = float(report["render"]["duration_seconds"])
-          if not 600 <= duration <= 900:
-              raise SystemExit(f"Final video is {duration:.1f}s; required range is 600–900s.")
-          print(f"Verified final duration: {duration:.1f}s (10–15 minutes)")
+          if not 178 <= duration <= 182:
+              raise SystemExit(f"Final video is {duration:.1f}s; required test range is 178–182s.")
+          print(f"Verified final duration: {duration:.1f}s (3-minute V2 test)")
           PY
       - name: Upload final MP4 only
         if: success()
