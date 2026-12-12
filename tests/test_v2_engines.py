@@ -13,3 +13,31 @@ def test_pipeline_state_persists_atomic_stage_ledger(tmp_path: Path):
     assert restored.data["stages"]["reference_analysis"]["status"] == "completed"
     assert restored.data["stages"]["reference_analysis"]["outputs"]["scene_count"] == 12
     assert json.loads((tmp_path / "pipeline_state.json").read_text())["version"] == 2
+
+
+
+def test_scene_asset_plan_prefers_the_scene_evidence_domain(tmp_path: Path):
+    from app.engines.asset_matching import build_scene_asset_plan
+
+    site_dir = tmp_path / "sites"
+    site_dir.mkdir()
+    for name in ("alpha.webm", "beta.webm"):
+        (site_dir / name).write_bytes(b"x" * 60000)
+
+    captures = [
+        {"domain": "alpha.example", "recordings": ["sites/alpha.webm"]},
+        {"domain": "beta.example", "recordings": ["sites/beta.webm"]},
+    ]
+    evidence = [
+        {"store": "alpha.example", "url": "https://alpha.example/product"},
+        {"store": "beta.example", "url": "https://beta.example/product"},
+    ]
+    scenes = [
+        {"duration_seconds": 8, "browser_evidence_index": 1, "headline": "Beta"},
+        {"duration_seconds": 8, "browser_evidence_index": 0, "headline": "Alpha"},
+    ]
+    plan = build_scene_asset_plan(scenes, captures, evidence, tmp_path, lambda _: 20.0)
+
+    assert plan[0]["evidence_domain"] == "beta.example"
+    assert plan[1]["evidence_domain"] == "alpha.example"
+    assert all(item["evidence_match"] for item in plan)
