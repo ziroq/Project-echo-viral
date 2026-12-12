@@ -26,8 +26,9 @@ from app.creative_director import build_reference_driven_screenplay
 
 MAX_BYTES = 1024 * 1024 * 1024
 MAX_REFERENCE_SECONDS = 7200
-MIN_OUTPUT_SECONDS = 600
-MAX_OUTPUT_SECONDS = 900
+DEFAULT_OUTPUT_SECONDS = int(os.getenv("ECHO_TARGET_DURATION_SECONDS", "180"))
+MIN_OUTPUT_SECONDS = max(30, DEFAULT_OUTPUT_SECONDS - 2)
+MAX_OUTPUT_SECONDS = DEFAULT_OUTPUT_SECONDS + 2
 CHECKPOINTS = [
     ("product_page", "Product page clarity"),
     ("cart_entry", "Cart entry and item summary"),
@@ -98,7 +99,7 @@ def capture_sites(
     candidates: list[dict],
     job: Path,
     limit: int = 20,
-    target_seconds: float = 660.0,
+    target_seconds: float = 180.0,
 ) -> list[dict]:
     from playwright.sync_api import sync_playwright
     results = []
@@ -370,7 +371,7 @@ def main() -> int:
     report["verified_evidence"] = evidence
 
     screenplay = build_reference_driven_screenplay(
-        semantic, transcript, args.new_title, evidence, target_duration_seconds=600
+        semantic, transcript, args.new_title, evidence, target_duration_seconds=DEFAULT_OUTPUT_SECONDS
     )
     report["screenplay_validation"] = screenplay.get("validation")
     report["reference_mechanics_used"] = screenplay.get("reference_mechanics_used", [])
@@ -437,7 +438,7 @@ def main() -> int:
             "sfx": scene.get("sfx"), "music_energy": scene.get("music_energy")})
     planned_duration = sum(float(item["duration_seconds"]) for item in edl)
     if not MIN_OUTPUT_SECONDS <= planned_duration <= MAX_OUTPUT_SECONDS:
-        raise RuntimeError(f"Screenplay timeline is {planned_duration:.1f}s; expected 600–900s.")
+        raise RuntimeError(f"Screenplay timeline is {planned_duration:.1f}s; expected {MIN_OUTPUT_SECONDS}–{MAX_OUTPUT_SECONDS}s.")
     sfx = synth_sfx(job)
     cues = []
     cue_cycle = {"impact":0, "whoosh":2, "tick":1, "riser":2, "comic":1, "payoff":3, "silence":None}
