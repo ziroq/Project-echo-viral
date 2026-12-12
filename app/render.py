@@ -196,9 +196,13 @@ def render_vertical_video(
     if probe.returncode:
         raise RuntimeError("Final MP4 failed FFprobe validation.")
     media = json.loads(probe.stdout)
-    video = next((s for s in media.get("streams", []) if s.get("codec_type") == "video"), {})
+    streams = media.get("streams", [])
+    video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
     if video.get("width") != 1080 or video.get("height") != 1920:
         raise RuntimeError("Final output is not 1080x1920 vertical video.")
+    if not audio:
+        raise RuntimeError("Final output has no audio stream; refusing to report a successful render.")
     result = {
         "status": "rendered_picture_edit",
         "output_file": output_name,
@@ -206,7 +210,7 @@ def render_vertical_video(
         "size_bytes": int(media.get("format", {}).get("size") or 0),
         "resolution": "1080x1920",
         "fps": 30,
-        "audio_present": bool(inputs),
+        "audio_present": bool(audio),
         "sound_effect_count": len(labels),
         "captions_burned_in": bool(subtitles),
         "segments": manifest,
