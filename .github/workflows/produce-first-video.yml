@@ -30,7 +30,7 @@ permissions:
   actions: read
 concurrency:
   group: echo-viral-first-video
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   produce:
     runs-on: ubuntu-latest
