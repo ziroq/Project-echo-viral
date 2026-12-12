@@ -50,6 +50,10 @@ jobs:
           pip install -r requirements.txt -r requirements-drive.txt -r requirements-research.txt -r requirements-multimodal.txt -r requirements-transcription.txt
           pip install playwright edge-tts
           python -m playwright install --with-deps chromium
+      - name: Validate V2 Python modules and tests
+        run: |
+          python -m compileall -q app scripts
+          python -m pytest -q
       - name: Run complete production pipeline
         env:
           ECHO_GEMINI_API_KEY: ${{ secrets.ECHO_GEMINI_API_KEY }}
