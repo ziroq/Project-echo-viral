@@ -51,3 +51,21 @@ def test_escalation_analysis_accepts_list_and_object_shapes():
     assert _normalise_escalation_analysis({"stages": stages})["stages"] == stages
     assert _normalise_escalation_analysis({"stages": None})["stages"] == []
     assert _normalise_escalation_analysis(None)["stages"] == []
+
+def test_screenplay_scene_durations_are_normalised_to_exact_target():
+    from app.creative_director import _normalise_scene_durations
+
+    beats = [{"duration_seconds": 20} for _ in range(8)]
+    total = _normalise_scene_durations(beats, 180)
+
+    assert total == 180
+    assert sum(item["duration_seconds"] for item in beats) == 180
+    assert all(4 <= item["duration_seconds"] <= 30 for item in beats)
+
+
+def test_screenplay_duration_normalisation_rejects_impossible_scene_count():
+    import pytest
+    from app.creative_director import _normalise_scene_durations
+
+    with pytest.raises(RuntimeError, match="Cannot fit"):
+        _normalise_scene_durations([{"duration_seconds": 20}] * 5, 180)
