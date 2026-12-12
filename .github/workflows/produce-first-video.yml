@@ -4,6 +4,7 @@ on:
     branches: [main, echo-viral-v2]
     paths:
       - "app/**"
+      - "tests/**"
       - "scripts/run_first_video.py"
       - "requirements*.txt"
       - ".github/workflows/produce-first-video.yml"
