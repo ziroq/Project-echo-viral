@@ -45,7 +45,7 @@ Never copy distinctive source dialogue, creator identity, exact shots, signature
     total=sum(float(x.get("duration_seconds",0)) for x in beats)
     words=sum(len(re.findall(r"\b[\w’'-]+\b",str(x.get("narration",""))+" "+str(x.get("host_dialogue","")))) for x in beats)
     if abs(total-target_duration_seconds)>2: raise RuntimeError(f"Screenplay duration gate failed: {total:.1f}s; expected {target_duration_seconds}s.")
-    if words < max(60, int(target_duration_seconds * 1.4)): raise RuntimeError(f"Screenplay is too short for the requested runtime: {words} words.")
+    if words < max(60, int(target_duration_seconds * 1.9)): raise RuntimeError(f"Screenplay is too short for the requested runtime: {words} words.")
     for i,x in enumerate(beats,1):
         for field in ("visual_sequence","caption_lines","headline","transition","sfx","music_energy","story_purpose"):
             if field not in x: raise RuntimeError(f"Scene {i} missing required direction: {field}")
