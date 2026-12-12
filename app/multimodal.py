@@ -101,7 +101,7 @@ def analyse_video_semantics(
         result["primary_provider_error"] = f"google-genai import failed: {exc}"
         return result
 
-    model = os.getenv("ECHO_GEMINI_MODEL", "gemini-2.5-flash").strip()
+    model = os.getenv("ECHO_GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
     try:
         client = genai.Client(api_key=api_key)
         media = subprocess.run(
