@@ -137,6 +137,11 @@ def capture_sites(
                 final_url = page.url
                 if not public_http_url(final_url) or urlparse(final_url).hostname != urlparse(start_url).hostname:
                     raise RuntimeError("Candidate redirected outside its original host; capture stopped.")
+                if response is not None and response.status >= 400:
+                    raise RuntimeError(f"Homepage returned HTTP {response.status}; refusing invalid page evidence.")
+                home_text = " ".join(page.locator("body").inner_text(timeout=10000).split())[:5000]
+                if len(home_text) < 100:
+                    raise RuntimeError("Homepage did not expose enough visible content to count as page evidence.")
                 page.screenshot(path=str(domain_dir / "home.png"), full_page=False)
                 links = page.locator("a[href]").evaluate_all("""els => els.map(a => ({href:a.href,text:(a.innerText||a.getAttribute('aria-label')||'').trim().slice(0,120)}))""")
                 product_links = []
@@ -156,7 +161,7 @@ def capture_sites(
                     "kind": "home", "url": final_url,
                     "http_status": response.status if response else None,
                     "title": (page.title() or "")[:250],
-                    "visible_text": " ".join(page.locator("body").inner_text(timeout=10000).split())[:5000],
+                    "visible_text": home_text,
                     "screenshot": str((domain_dir / "home.png").relative_to(job)),
                 })
                 for pidx, link in enumerate(product_links[:5], 1):
@@ -168,11 +173,23 @@ def capture_sites(
                         page.wait_for_timeout(1600)
                         focus_visible_interface(page)
                         page.wait_for_timeout(2500)  # Hold on the actual product page after focused UI inspection.
-                        if urlparse(page.url).hostname != urlparse(start_url).hostname:
+                        if (not public_http_url(page.url)
+                                or urlparse(page.url).hostname != urlparse(start_url).hostname):
+                            record.setdefault("capture_notes", []).append("Product candidate redirected outside the original public host.")
+                            continue
+                        if response is not None and response.status >= 400:
+                            record.setdefault("capture_notes", []).append(
+                                f"Product candidate returned HTTP {response.status}: {target[:180]}"
+                            )
+                            continue
+                        body = " ".join(page.locator("body").inner_text(timeout=10000).split())[:6000]
+                        if len(body) < 100:
+                            record.setdefault("capture_notes", []).append(
+                                f"Product candidate exposed insufficient visible content: {target[:180]}"
+                            )
                             continue
                         shot = domain_dir / f"product_{pidx}.png"
                         page.screenshot(path=str(shot), full_page=False)
-                        body = " ".join(page.locator("body").inner_text(timeout=10000).split())[:6000]
                         record["pages"].append({
                             "kind": "product", "url": page.url,
                             "http_status": response.status if response else None,
