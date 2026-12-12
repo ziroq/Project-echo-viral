@@ -204,7 +204,10 @@ def capture_sites(
                         record.setdefault("capture_notes", []).append(
                             f"Recording duration could not be verified: {str(exc)[:180]}"
                         )
-            if captured_seconds >= target_seconds:
+            qualified_store_count = sum(1 for item in results if len(item.get("pages", [])) >= 2)
+            # Footage duration alone must not stop discovery before two distinct
+            # stores have both yielded a real homepage and product detail page.
+            if captured_seconds >= target_seconds and qualified_store_count >= 2:
                 break
         browser.close()
     return results
