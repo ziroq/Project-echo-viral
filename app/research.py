@@ -45,8 +45,8 @@ def is_product_candidate_url(href: str, anchor_text: str = "", expected_host: st
         path = parsed.path.lower()
         if re.search(r"/(cart|checkout|account|login|register|orders?)(/|$)", path):
             return False
-        path_match = re.search(r"/(products?|product|p|item|dp|shop|collections?)(/|$)", path)
-        text_match = re.search(r"\b(product|buy|shop|view|details|add to cart)\b", (anchor_text or "").lower())
+        path_match = re.search(r"/(products?|product|p|item|dp)(/|$)", path)
+        text_match = re.search(r"\b(product|buy|view product|buy now|add to cart|product details|quick view)\b", (anchor_text or "").lower())
         return bool(path_match or text_match)
     except (TypeError, ValueError):
         return False
