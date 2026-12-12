@@ -2,6 +2,63 @@ from __future__ import annotations
 import json, os, re, time
 from typing import Any
 
+def _normalise_scene_durations(beats: list[dict[str, Any]], target_seconds: int) -> float:
+    """Fit model-proposed scene lengths to the requested runtime without violating per-scene limits."""
+    if not beats:
+        raise RuntimeError("Screenplay contains no scenes.")
+    if target_seconds < 4 * len(beats) or target_seconds > 30 * len(beats):
+        raise RuntimeError(
+            f"Cannot fit {target_seconds}s across {len(beats)} scenes within 4–30s per scene."
+        )
+    weights = []
+    for index, beat in enumerate(beats, 1):
+        try:
+            value = float(beat.get("duration_seconds", 0))
+        except (TypeError, ValueError):
+            value = 0.0
+        if not value > 0:
+            raise RuntimeError(f"Scene {index} has an invalid proposed duration.")
+        weights.append(value)
+
+    remaining = float(target_seconds)
+    active = set(range(len(beats)))
+    fitted = [0.0] * len(beats)
+    while active:
+        weight_total = sum(weights[i] for i in active)
+        if weight_total <= 0:
+            raise RuntimeError("Screenplay duration weights are invalid.")
+        capped = []
+        proposals = {i: remaining * weights[i] / weight_total for i in active}
+        for i, proposed in proposals.items():
+            if proposed < 4.0:
+                fitted[i] = 4.0
+                capped.append(i)
+            elif proposed > 30.0:
+                fitted[i] = 30.0
+                capped.append(i)
+        if not capped:
+            for i, proposed in proposals.items():
+                fitted[i] = proposed
+            break
+        for i in capped:
+            remaining -= fitted[i]
+            active.remove(i)
+
+    rounded = [round(value, 2) for value in fitted]
+    correction = round(float(target_seconds) - sum(rounded), 2)
+    for i in range(len(rounded) - 1, -1, -1):
+        candidate = round(rounded[i] + correction, 2)
+        if 4.0 <= candidate <= 30.0:
+            rounded[i] = candidate
+            correction = 0.0
+            break
+    if correction:
+        raise RuntimeError("Could not distribute screenplay duration within scene limits.")
+    for beat, duration in zip(beats, rounded):
+        beat["duration_seconds"] = duration
+    return sum(rounded)
+
+
 def build_reference_driven_screenplay(reference_analysis:dict[str,Any], transcript:dict[str,Any], recreated_title:str, evidence:list[dict[str,Any]], target_duration_seconds:int=180)->dict[str,Any]:
     if not reference_analysis.get("semantic_understanding_complete"):
         raise RuntimeError("Full semantic reference analysis is mandatory; degraded metadata cannot drive a screenplay.")
@@ -49,9 +106,9 @@ Never copy distinctive source dialogue, creator identity, exact shots, signature
     if raw.startswith("```"): raw=raw.split("\n",1)[-1].rsplit("```",1)[0].strip()
     data=json.loads(raw); beats=data.get("scenes",[])
     if len(beats)<6: raise RuntimeError("Screenplay gate: fewer than 6 scenes.")
-    total=sum(float(x.get("duration_seconds",0)) for x in beats)
+    total=_normalise_scene_durations(beats, target_duration_seconds)
     words=sum(len(re.findall(r"\b[\w’'-]+\b",str(x.get("narration",""))+" "+str(x.get("host_dialogue","")))) for x in beats)
-    if abs(total-target_duration_seconds)>2: raise RuntimeError(f"Screenplay duration gate failed: {total:.1f}s; expected {target_duration_seconds}s.")
+    if abs(total-target_duration_seconds)>0.01: raise RuntimeError(f"Screenplay duration gate failed after normalization: {total:.2f}s; expected {target_duration_seconds}s.")
     if words < max(60, int(target_duration_seconds * 1.9)): raise RuntimeError(f"Screenplay is too short for the requested runtime: {words} words.")
     for i,x in enumerate(beats,1):
         for field in ("visual_sequence","caption_lines","headline","transition","sfx","music_energy","story_purpose"):
