@@ -63,3 +63,17 @@ The timeline aligns measurable scene candidates, sampled frames and overlapping 
 The render adapter is available in `app/render.py` but requires reviewed EDL segments with real `asset_path` values. It assembles picture and optional audio; captions, factual verification, rights review and full-playback QC remain mandatory before publication. The system must not invent website facts, prices, metrics or genuine reactions.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+
+## Echo Viral V2 production branch
+
+The `echo-viral-v2` branch contains the first V2 production upgrades:
+- Configurable short-form test runtime via `ECHO_TARGET_DURATION_SECONDS` (workflow currently tests 180 seconds).
+- Reference-driven screenplay validation scaled to the requested runtime instead of a hard-coded 10–15-minute word-count gate.
+- Focused homepage/product-page captures without dozens of repetitive scroll actions.
+- Scene-to-recording assignment using the screenplay's `browser_evidence_index` and captured store domain where available.
+- Durable stage ledger in `pipeline_state.json`.
+- Final MP4 gate that requires an actual video stream, audio stream, vertical resolution and expected duration.
+- Workflow preflight compilation and pytest checks before production.
+
+Run **Build First Echo Viral Video** from Actions on branch `echo-viral-v2`, or push changes to that branch. The current automated test target is three minutes; longer formats should be enabled only after this first end-to-end test is reviewed. The final artifact is uploaded as `echo-viral-final-video`. Human review of the complete output, factual claims, captions and media rights is still required.
