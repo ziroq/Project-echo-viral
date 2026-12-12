@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.drive import download_public_drive_video
-from app.research import discover_candidate_stores, public_http_url
+from app.research import discover_candidate_stores, public_http_url, is_product_candidate_url
 from app.multimodal import analyse_video_semantics
 from app.transcription import transcribe_audio
 from app.production import build_production_package
@@ -140,12 +140,18 @@ def capture_sites(
                 page.screenshot(path=str(domain_dir / "home.png"), full_page=False)
                 links = page.locator("a[href]").evaluate_all("""els => els.map(a => ({href:a.href,text:(a.innerText||a.getAttribute('aria-label')||'').trim().slice(0,120)}))""")
                 product_links = []
+                seen_product_urls = set()
                 for link in links:
                     href = link.get("href", "")
-                    parsed = urlparse(href)
-                    if parsed.scheme in ("http", "https") and parsed.hostname == urlparse(start_url).hostname:
-                        if re.search(r"/(products?|shop|collections?)/", parsed.path, re.I):
+                    if is_product_candidate_url(href, link.get("text", ""), urlparse(start_url).hostname):
+                        canonical = href.split("#", 1)[0].rstrip("/")
+                        if canonical not in seen_product_urls:
+                            seen_product_urls.add(canonical)
                             product_links.append(link)
+                product_links.sort(key=lambda item: (
+                    0 if re.search(r"/(products?|product|p|item|dp)/", urlparse(item.get("href", "")).path, re.I) else 1,
+                    0 if re.search(r"buy|shop|view product|add to cart", item.get("text", ""), re.I) else 1
+                ))
                 record["pages"].append({
                     "kind": "home", "url": final_url,
                     "http_status": response.status if response else None,
@@ -153,7 +159,7 @@ def capture_sites(
                     "visible_text": " ".join(page.locator("body").inner_text(timeout=10000).split())[:5000],
                     "screenshot": str((domain_dir / "home.png").relative_to(job)),
                 })
-                for pidx, link in enumerate(product_links[:1], 1):
+                for pidx, link in enumerate(product_links[:5], 1):
                     target = link["href"]
                     if not public_http_url(target) or urlparse(target).hostname != urlparse(start_url).hostname:
                         continue
@@ -318,54 +324,71 @@ def main() -> int:
     state.start("research_and_capture")
 
     research = discover_candidate_stores(args.new_title, limit=20)
-    # Search APIs are external dependencies and can be rate-limited or blocked
-    # on hosted runners. Keep a small, explicit fallback catalogue of established
-    # public retail storefronts so the first production run can still gather
-    # real page evidence. These are discovery seeds, NOT checkout endorsements.
-    if not research.get("candidates"):
-        fallback_stores = [
-            ("allbirds.com", "https://www.allbirds.com/"),
-            ("gymshark.com", "https://www.gymshark.com/"),
-            ("lego.com", "https://www.lego.com/"),
-            ("adidas.com", "https://www.adidas.com/"),
-            ("patagonia.com", "https://www.patagonia.com/"),
-            ("samsung.com", "https://www.samsung.com/"),
-            ("ikea.com", "https://www.ikea.com/"),
-            ("nike.com", "https://www.nike.com/"),
-            ("asos.com", "https://www.asos.com/"),
-            ("walmart.com", "https://www.walmart.com/"),
-            ("target.com", "https://www.target.com/"),
-            ("apple.com", "https://www.apple.com/"),
-            ("amazon.com", "https://www.amazon.com/"),
-            ("bestbuy.com", "https://www.bestbuy.com/"),
-            ("wayfair.com", "https://www.wayfair.com/"),
-            ("hoka.com", "https://www.hoka.com/"),
-            ("underarmour.com", "https://www.underarmour.com/"),
-            ("uniqlo.com", "https://www.uniqlo.com/"),
-            ("sephora.com", "https://www.sephora.com/"),
-            ("crateandbarrel.com", "https://www.crateandbarrel.com/"),
-        ]
-        research["fallback_used"] = True
-        research["fallback_reason"] = (
-            "Public search providers returned no candidates. Using a bounded "
-            "catalogue of established public retail sites as capture leads."
-        )
-        research["candidates"] = [
-            {
-                "domain": domain, "url": url, "title": domain,
-                "search_evidence": [], "evidence_level": "fallback_seed_unverified",
-                "checkout_verified": False, "rank_score": 0,
-                "rank_reason": "Fallback discovery seed only; live pages must be captured and reviewed.",
-            }
-            for domain, url in fallback_stores
-        ]
-        research["candidate_count"] = len(research["candidates"])
-        research["status"] = "fallback_seeds"
+    # Always blend in vetted public retail seeds. Search providers can return
+    # irrelevant domains (not merely zero results), so discovery results alone
+    # must never crowd out known storefront candidates.
+    fallback_stores = [
+        ("allbirds.com", "https://www.allbirds.com/"),
+        ("gymshark.com", "https://www.gymshark.com/"),
+        ("lego.com", "https://www.lego.com/"),
+        ("adidas.com", "https://www.adidas.com/"),
+        ("patagonia.com", "https://www.patagonia.com/"),
+        ("samsung.com", "https://www.samsung.com/"),
+        ("ikea.com", "https://www.ikea.com/"),
+        ("nike.com", "https://www.nike.com/"),
+        ("asos.com", "https://www.asos.com/"),
+        ("walmart.com", "https://www.walmart.com/"),
+        ("target.com", "https://www.target.com/"),
+        ("apple.com", "https://www.apple.com/"),
+        ("amazon.com", "https://www.amazon.com/"),
+        ("bestbuy.com", "https://www.bestbuy.com/"),
+        ("wayfair.com", "https://www.wayfair.com/"),
+        ("hoka.com", "https://www.hoka.com/"),
+        ("underarmour.com", "https://www.underarmour.com/"),
+        ("uniqlo.com", "https://www.uniqlo.com/"),
+        ("sephora.com", "https://www.sephora.com/"),
+        ("crateandbarrel.com", "https://www.crateandbarrel.com/"),
+    ]
+    discovered = research.get("candidates") or []
+    fallback_candidates = [
+        {
+            "domain": domain, "url": url, "title": domain,
+            "search_evidence": [], "evidence_level": "fallback_seed_unverified",
+            "checkout_verified": False, "rank_score": 0,
+            "rank_reason": "Fallback discovery seed only; live pages must be captured and reviewed.",
+        }
+        for domain, url in fallback_stores
+    ]
+    merged = {item.get("domain"): item for item in fallback_candidates}
+    for item in discovered:
+        merged.setdefault(item.get("domain"), item)
+    research["fallback_used"] = True
+    research["fallback_reason"] = (
+        "Vetted storefront seeds are always blended with public search results; "
+        "each selected site still requires live homepage and product-page capture."
+    )
+    research["discovered_candidate_count"] = len(discovered)
+    research["candidates"] = list(merged.values())
+    research["candidate_count"] = len(research["candidates"])
     report["store_discovery"] = research
     captures = capture_sites(research["candidates"], job, limit=20, target_seconds=float(DEFAULT_OUTPUT_SECONDS * 2))
     report["public_site_captures"] = captures
-    if len([s for s in captures if len(s.get("pages", [])) >= 2]) < 2:
-        raise RuntimeError("At least two real stores with captured home + product pages are required.")
+    qualified = [site for site in captures if len(site.get("pages", [])) >= 2]
+    if len(qualified) < 2:
+        diagnostics = [
+            {
+                "domain": site.get("domain"),
+                "pages": [page.get("kind") for page in site.get("pages", [])],
+                "error": site.get("capture_error"),
+                "notes": site.get("capture_notes", [])[:3],
+            }
+            for site in captures
+        ]
+        raise RuntimeError(
+            "Store capture gate failed: need 2 distinct stores with live home + product pages; "
+            f"qualified={len(qualified)}, attempted={len(captures)}, diagnostics="
+            + json.dumps(diagnostics[:20], ensure_ascii=True)
+        )
     evidence = []
     for site in captures:
         for page_data in site.get("pages", []):
