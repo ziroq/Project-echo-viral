@@ -86,30 +86,50 @@ VERIFIED STORE EVIDENCE: {json.dumps(evidence[:35],ensure_ascii=False)[:10000]}
 STRICTLY adapt observed reference mechanics: hook, chronological escalation, relative pacing, stakes, conversational energy, joke placement, pauses, reveals, visual grammar and payoff. Do not merely narrate website pages.
 For this checkout comparison, make a progressive ladder from simplest observed experience to most involved observed experience. This is a creative comparison, NOT a real $100m transaction or build-cost claim. No invented prices, tiers, metrics, rankings, reviews, testimonials or reactions. Every factual claim must be in evidence; otherwise phrase as a test/question.
 Write lively original host narration and scripted host/co-host banter, humour, callbacks and reactions (never present as real customer quotes). Every beat must teach, demonstrate, reveal or resolve something concrete.
+RUNTIME AND SPOKEN-LENGTH REQUIREMENT: The finished timeline is {target_duration_seconds} seconds. Write at a natural 125-165 spoken words per minute. For this {target_duration_seconds}-second video, provide at least {max(60, int(target_duration_seconds * 2.1))} spoken words across narration + host_dialogue (target approximately 390-450 words for 180 seconds). Distribute spoken words across ALL scenes in proportion to scene duration; do not leave scenes with only a short sentence. For an approximately 20-second scene, write about 42-52 spoken words. Captions are NOT counted as spoken words. Do not return an outline or compressed summary.
 No logo intro. Title premise in first 3 seconds. Use real browser evidence, close-ups, purposeful cuts, punch-ins, pauses, freeze frames, cursor focus, visible UI highlights, progress counter, stage cards, comparison layouts, kinetic text and payoff replay. No continuous scrolling.
 Specify timed captions, separate headline, highlight target (only exact text present in evidence), pauses, transitions, SFX and music intensity. Include deliberate near-silence before reveals.
-Create enough scenes to cover the requested {target_duration_seconds}s. Use scene durations of 4-30 seconds, with a meaningful visual or story change in each. Spoken content must fit natural narration pace (roughly 125-165 words per minute); do not pad dialogue to hit an arbitrary word count.
+Create enough scenes to cover the requested {target_duration_seconds}s. Use 8-12 scenes, scene durations of 4-30 seconds, with a meaningful visual or story change in each. Spoken content must fit natural narration pace; do not pad with repetitive filler.
 JSON only keys: title, reference_mechanics_used, acts, scenes, music_direction, quality_notes.
 Each scene MUST include scene_number, act, duration_seconds, source_reference_start, source_reference_end, source_mechanic, story_purpose, visual_sequence (2-5 shot/edit actions), browser_evidence_index (integer/null), host_dialogue, narration, caption_lines (2-5 short lines), headline, highlight_text, pause_seconds (0-3), transition, sfx (impact/whoosh/tick/riser/comic/silence/payoff), music_energy (low/medium/high/drop).
-Never copy distinctive source dialogue, creator identity, exact shots, signature graphics or music. Transfer broad mechanics only. No unsupported factual claims."""
+Never copy distinctive source dialogue, creator identity, exact shots, signature graphics or music. Transfer broad mechanics only. No unsupported factual claims.""" 
     client=genai.Client(api_key=key); model=os.getenv("ECHO_GEMINI_MODEL","gemini-3.5-flash-lite")
+    minimum_words=max(60, int(target_duration_seconds * 1.9))
     response=None; last=None
-    for delay in (0,8,16,32):
-        if delay: time.sleep(delay)
+    for attempt in range(3):
+        attempt_prompt=prompt
+        if attempt:
+            prior=json.dumps(data,ensure_ascii=False)
+            current_words=words
+            attempt_prompt=f"""Revise this screenplay JSON to satisfy the spoken runtime requirement. The previous draft contains only {current_words} spoken words; at least {minimum_words} are required for {target_duration_seconds} seconds at natural narration speed. Expand ONLY host_dialogue and narration with original, specific, useful spoken material distributed across scenes in proportion to duration. Preserve its reference-derived structure, facts, scene purposes, evidence indexes, visual directions, captions, and exact scene count. Do not add unsupported claims or repetitive filler. Keep every scene duration within 4-30 seconds and ensure their total is {target_duration_seconds} seconds. Return the complete corrected JSON with the same required keys and scene fields. Previous JSON: {prior}"""
         try:
-            response=client.models.generate_content(model=model,contents=prompt,config=types.GenerateContentConfig(response_mime_type="application/json",temperature=0.65)); break
+            response=client.models.generate_content(model=model,contents=attempt_prompt,config=types.GenerateContentConfig(response_mime_type="application/json",temperature=0.45 if attempt else 0.65))
         except Exception as exc:
             last=exc
             if not any(x in str(exc).lower() for x in ("429","500","502","503","504","unavailable","resource_exhausted")): raise
-    if response is None: raise RuntimeError(f"Screenplay generation failed: {last}")
-    raw=(response.text or "").strip()
-    if raw.startswith("```"): raw=raw.split("\n",1)[-1].rsplit("```",1)[0].strip()
-    data=json.loads(raw); beats=data.get("scenes",[])
-    if len(beats)<6: raise RuntimeError("Screenplay gate: fewer than 6 scenes.")
-    total=_normalise_scene_durations(beats, target_duration_seconds)
-    words=sum(len(re.findall(r"\b[\w’'-]+\b",str(x.get("narration",""))+" "+str(x.get("host_dialogue","")))) for x in beats)
-    if abs(total-target_duration_seconds)>0.01: raise RuntimeError(f"Screenplay duration gate failed after normalization: {total:.2f}s; expected {target_duration_seconds}s.")
-    if words < max(60, int(target_duration_seconds * 1.9)): raise RuntimeError(f"Screenplay is too short for the requested runtime: {words} words.")
+            continue
+        raw=(response.text or "").strip()
+        if raw.startswith("```"): raw=raw.split("\n",1)[-1].rsplit("```",1)[0].strip()
+        try:
+            data=json.loads(raw)
+        except Exception as exc:
+            last=exc
+            continue
+        beats=data.get("scenes",[]) if isinstance(data,dict) else []
+        if len(beats)<6:
+            last=RuntimeError("Screenplay gate: fewer than 6 scenes.")
+            continue
+        total=_normalise_scene_durations(beats,target_duration_seconds)
+        words=sum(len(re.findall(r"\\b[\\w’'-]+\\b",str(x.get("narration",""))+" "+str(x.get("host_dialogue","")))) for x in beats)
+        if abs(total-target_duration_seconds)>0.01:
+            last=RuntimeError(f"Screenplay duration gate failed after normalization: {total:.2f}s; expected {target_duration_seconds}s.")
+            continue
+        if words < minimum_words:
+            last=RuntimeError(f"Screenplay is too short: {words} spoken words; at least {minimum_words} required.")
+            continue
+        break
+    else:
+        raise RuntimeError(f"Screenplay generation could not meet the spoken-length requirement after 3 attempts: {last}")
     for i,x in enumerate(beats,1):
         for field in ("visual_sequence","caption_lines","headline","transition","sfx","music_energy","story_purpose"):
             if field not in x: raise RuntimeError(f"Scene {i} missing required direction: {field}")
