@@ -362,7 +362,7 @@ def main() -> int:
         research["candidate_count"] = len(research["candidates"])
         research["status"] = "fallback_seeds"
     report["store_discovery"] = research
-    captures = capture_sites(research["candidates"], job, limit=20, target_seconds=float(DEFAULT_OUTPUT_SECONDS))
+    captures = capture_sites(research["candidates"], job, limit=20, target_seconds=float(DEFAULT_OUTPUT_SECONDS * 2))
     report["public_site_captures"] = captures
     if len([s for s in captures if len(s.get("pages", [])) >= 2]) < 2:
         raise RuntimeError("At least two real stores with captured home + product pages are required.")
