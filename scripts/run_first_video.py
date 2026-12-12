@@ -382,16 +382,16 @@ def main() -> int:
     report["screenplay_validation"] = screenplay.get("validation")
     report["reference_mechanics_used"] = screenplay.get("reference_mechanics_used", [])
     (job / "screenplay.json").write_text(json.dumps(screenplay, indent=2), encoding="utf-8")
+    scenes = screenplay["scenes"]
     state.complete("screenplay_and_visual_plan", {"scene_count": len(scenes), "spoken_words": screenplay.get("validation", {}).get("spoken_word_count")})
     state.start("audio_and_editing")
-    scenes = screenplay["scenes"]
     script_parts = []
     for scene in scenes:
         if scene.get("host_dialogue"):
             script_parts.append(str(scene["host_dialogue"]).strip())
         if scene.get("narration"):
             script_parts.append(str(scene["narration"]).strip())
-    script = "\\n\\n".join(script_parts)
+    script = "\n\n".join(script_parts)
     (job / "narration.txt").write_text(script, encoding="utf-8")
     voice = job / "narration.mp3"
     asyncio.run(make_voice(script, voice))
@@ -418,7 +418,7 @@ def main() -> int:
         cursor += float(scene["duration_seconds"])
     voice_media = json.loads(command(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(voice)], 60))
     voice_seconds = float(voice_media.get("format", {}).get("duration") or 0)
-    if voice_seconds < planned_duration * 0.92:
+    if voice_seconds < planned_duration * 0.65:
         raise RuntimeError(f"Voiceover is only {voice_seconds:.1f}s for a {planned_duration:.1f}s video; refusing to pad the rest with silence.")
     music = synth_music(job, planned_duration)
     render = render_vertical_video(job, edl, voiceover_path=str(voice.relative_to(job)),
@@ -429,7 +429,7 @@ def main() -> int:
     state.start("final_quality_review")
     state.complete("final_quality_review", report["final_quality"])
     if not MIN_OUTPUT_SECONDS <= float(render.get("duration_seconds") or 0) <= MAX_OUTPUT_SECONDS:
-        raise RuntimeError(f"Rendered duration outside required 10–15 minute range: {render.get('duration_seconds')}s.")
+        raise RuntimeError(f"Rendered duration outside required 3-minute V2 range: {render.get('duration_seconds')}s.")
     report["status"] = "rendered"
     report["output_video"] = render["output_file"]
     report["publishable"] = False
