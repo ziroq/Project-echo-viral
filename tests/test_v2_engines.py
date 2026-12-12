@@ -69,3 +69,15 @@ def test_screenplay_duration_normalisation_rejects_impossible_scene_count():
 
     with pytest.raises(RuntimeError, match="Cannot fit"):
         _normalise_scene_durations([{"duration_seconds": 20}] * 5, 180)
+
+
+
+def test_spoken_word_count_ignores_captions_and_counts_dialogue():
+    from app.creative_director import _spoken_word_count
+
+    beats = [
+        {"narration": "A real page is visible.", "host_dialogue": "Look closely." ,
+         "caption_lines": ["CAPTION WORDS MUST NOT COUNT"]},
+        {"narration": "Now compare the next step.", "host_dialogue": ""},
+    ]
+    assert _spoken_word_count(beats) == 12
