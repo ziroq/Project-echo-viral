@@ -81,3 +81,13 @@ def test_spoken_word_count_ignores_captions_and_counts_dialogue():
         {"narration": "Now compare the next step.", "host_dialogue": ""},
     ]
     assert _spoken_word_count(beats) == 12
+
+
+def test_product_candidate_url_accepts_common_routes_and_rejects_checkout():
+    from app.research import is_product_candidate_url
+
+    assert is_product_candidate_url("https://shop.example/products/shoe", "Shoes", "shop.example")
+    assert is_product_candidate_url("https://shop.example/p/123", "View product", "shop.example")
+    assert is_product_candidate_url("https://shop.example/item/123", "Details", "shop.example")
+    assert not is_product_candidate_url("https://shop.example/checkout", "Checkout", "shop.example")
+    assert not is_product_candidate_url("https://other.example/products/shoe", "Shoes", "shop.example")
