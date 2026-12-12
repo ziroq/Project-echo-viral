@@ -31,6 +31,27 @@ def public_http_url(value: str) -> bool:
         return False
 
 
+
+def is_product_candidate_url(href: str, anchor_text: str = "", expected_host: str | None = None) -> bool:
+    """Accept public same-host product-like links; exclude checkout/account routes."""
+    try:
+        parsed = urlparse(href)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            return False
+        if expected_host and parsed.hostname.lower() != expected_host.lower():
+            return False
+        if not public_http_url(href):
+            return False
+        path = parsed.path.lower()
+        if re.search(r"/(cart|checkout|account|login|register|orders?)(/|$)", path):
+            return False
+        path_match = re.search(r"/(products?|product|p|item|dp|shop|collections?)(/|$)", path)
+        text_match = re.search(r"\b(product|buy|shop|view|details|add to cart)\b", (anchor_text or "").lower())
+        return bool(path_match or text_match)
+    except (TypeError, ValueError):
+        return False
+
+
 def _category_queries(title: str) -> list[str]:
     cleaned = re.sub(r"[^a-zA-Z0-9 ]", " ", title).strip()
     words = [w for w in cleaned.split() if len(w) > 2]
