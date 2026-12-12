@@ -91,5 +91,6 @@ def test_product_candidate_url_accepts_common_routes_and_rejects_checkout(monkey
     assert is_product_candidate_url("https://shop.example/products/shoe", "Shoes", "shop.example")
     assert is_product_candidate_url("https://shop.example/p/123", "View product", "shop.example")
     assert is_product_candidate_url("https://shop.example/item/123", "Details", "shop.example")
+    assert not is_product_candidate_url("https://shop.example/collections/shoes", "Products", "shop.example")
     assert not is_product_candidate_url("https://shop.example/checkout", "Checkout", "shop.example")
     assert not is_product_candidate_url("https://other.example/products/shoe", "Shoes", "shop.example")
