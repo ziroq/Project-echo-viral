@@ -2,6 +2,14 @@ from __future__ import annotations
 import json, os, re, time
 from typing import Any
 
+def _spoken_word_count(beats: list[dict[str, Any]]) -> int:
+    """Count narration and host dialogue only; captions and directions do not count."""
+    return sum(
+        len(re.findall(r"\b[\w’'-]+\b", str(beat.get("narration", "")) + " " + str(beat.get("host_dialogue", ""))))
+        for beat in beats
+    )
+
+
 def _normalise_scene_durations(beats: list[dict[str, Any]], target_seconds: int) -> float:
     """Fit model-proposed scene lengths to the requested runtime without violating per-scene limits."""
     if not beats:
@@ -95,7 +103,7 @@ Each scene MUST include scene_number, act, duration_seconds, source_reference_st
 Never copy distinctive source dialogue, creator identity, exact shots, signature graphics or music. Transfer broad mechanics only. No unsupported factual claims.""" 
     client=genai.Client(api_key=key); model=os.getenv("ECHO_GEMINI_MODEL","gemini-3.5-flash-lite")
     minimum_words=max(60, int(target_duration_seconds * 1.9))
-    response=None; last=None
+    response=None; last=None; data={}; beats=[]; words=0; total=0.0
     for attempt in range(3):
         attempt_prompt=prompt
         if attempt:
@@ -120,7 +128,7 @@ Never copy distinctive source dialogue, creator identity, exact shots, signature
             last=RuntimeError("Screenplay gate: fewer than 6 scenes.")
             continue
         total=_normalise_scene_durations(beats,target_duration_seconds)
-        words=sum(len(re.findall(r"\b[\w’'-]+\b",str(x.get("narration",""))+" "+str(x.get("host_dialogue","")))) for x in beats)
+        words=_spoken_word_count(beats)
         if abs(total-target_duration_seconds)>0.01:
             last=RuntimeError(f"Screenplay duration gate failed after normalization: {total:.2f}s; expected {target_duration_seconds}s.")
             continue
